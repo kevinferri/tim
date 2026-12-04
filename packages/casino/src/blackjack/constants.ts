@@ -18,6 +18,15 @@ export const DEALER_DRAW_MS = 800;
 
 // Long enough for the dealer to settle seat by seat and the last seat's win to finish counting up.
 export const RESULTS_MS = 4_200;
+/** A round nobody won (losses, pushes, busts) moves on sooner: there's no payout to watch. */
+export const NO_WIN_RESULTS_MS = 2_500;
+
+/** How long a settled round's results stay up, from its hands' bets and payouts. */
+export function resultsMs(hands: { bet: number; payout: number | null }[]) {
+  return hands.some((h) => (h.payout ?? 0) > h.bet)
+    ? RESULTS_MS
+    : NO_WIN_RESULTS_MS;
+}
 
 /** The opening deal's pace: the client animates it, and the server waits it out on a dealer blackjack. */
 export const DEAL_STAGGER_MS = 130;
