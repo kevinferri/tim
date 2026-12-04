@@ -12,7 +12,7 @@ import {
   MAX_BET,
   BET_UNIT,
   MIN_BET,
-  RESULTS_MS,
+  resultsMs,
   Rng,
   dealerBlackjackHoldMs,
   SEAT_COUNT,
@@ -360,7 +360,8 @@ export class BlackjackTable extends Table<BlackjackSeat, BlackjackTableView> {
 
     this.phase = "results";
     this.broadcast();
-    this.setTimer(RESULTS_MS + hold, () => this.endResults());
+    const shown = resultsMs(round.players.flatMap((p) => p.hands));
+    this.setTimer(shown + hold, () => this.endResults());
   }
 
   // A synchronous throw becomes a rejection so it can't stop the payout loop halfway.

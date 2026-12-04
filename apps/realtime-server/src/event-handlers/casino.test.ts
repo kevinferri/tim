@@ -4,6 +4,7 @@ import {
   BlackjackTableView,
   Card,
   DEALER_DRAW_MS,
+  NO_WIN_RESULTS_MS,
   RESULTS_MS,
   Rank,
   TURN_MS,
@@ -440,6 +441,24 @@ describe("a round", () => {
     vi.advanceTimersByTime(RESULTS_MS);
     expect(state(a).phase).toBe("results");
     vi.advanceTimersByTime(dealerBlackjackHoldMs(1));
+    expect(state(a).phase).toBe("betting");
+  });
+
+  it("moves on sooner from a round nobody won", async () => {
+    const { connect, stackShoe } = setup();
+    const a = connect("a");
+    await watch(a);
+    stackShoe("10", "9", "6", "7", "K"); // player 16, dealer 16, then a bust
+    await sit(a, 0);
+    await bet(a, 100);
+    await act(a, { type: "hit" });
+    expect(state(a).seats[0]!.hands[0]).toMatchObject({ outcome: "bust" });
+    vi.advanceTimersByTime(DEALER_DRAW_MS);
+    expect(state(a).phase).toBe("results");
+
+    vi.advanceTimersByTime(NO_WIN_RESULTS_MS - 1);
+    expect(state(a).phase).toBe("results");
+    vi.advanceTimersByTime(1);
     expect(state(a).phase).toBe("betting");
   });
 

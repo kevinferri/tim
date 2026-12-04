@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { RESULTS_MS, type BlackjackTableView } from "@tim/casino";
+import { resultsMs, type BlackjackTableView } from "@tim/casino";
 import { dealerPeekSchedule } from "../lib/dealer-peek";
 import { ChipStack, breakdown, playTableSound } from "@/games/casino";
 import { TALLY_MAX_MS } from "./your-result";
@@ -15,10 +15,14 @@ const PAY_MS = 650;
 const PAY_HOLD_MS = 350;
 const COLLECT_MS = 800;
 // The last seat must start early enough for its chips, and your count-up, to finish within the results phase.
-const LAST_SEAT_START_MS =
-  RESULTS_MS -
-  Math.max(PAY_MS + PAY_HOLD_MS + COLLECT_MS, PAY_MS + TALLY_MAX_MS) -
-  150;
+const lastSeatStartMs = (view: BlackjackTableView) => {
+  const hands = view.seats.flatMap((s) => (s?.inRound ? s.hands : []));
+  const won = hands.some((h) => (h.payout ?? 0) > h.bet);
+  const longest = won
+    ? Math.max(PAY_MS + PAY_HOLD_MS + COLLECT_MS, PAY_MS + TALLY_MAX_MS)
+    : SWEEP_MS;
+  return resultsMs(hands) - longest - 150;
+};
 // A bust is taken just after the busting card lands (a hit waits a beat before it flies; see HIT_PAUSE_MS).
 const BUST_SWEEP_DELAY_MS = 910;
 // A natural is paid a beat after its second card lands, once its 21 has slammed in.
@@ -370,7 +374,7 @@ export function useSettlement(
     const busyCount = view.seats.filter(isBusy).length;
     const stagger =
       busyCount > 1
-        ? Math.min(SEAT_STAGGER_MS, LAST_SEAT_START_MS / (busyCount - 1))
+        ? Math.min(SEAT_STAGGER_MS, lastSeatStartMs(view) / (busyCount - 1))
         : SEAT_STAGGER_MS;
     let k = 0;
     for (const seat of view.seats) {
