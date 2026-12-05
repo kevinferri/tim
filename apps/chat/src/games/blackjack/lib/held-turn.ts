@@ -28,17 +28,19 @@ export function turnEndedByCard(
 }
 
 /**
- * The hold after an update: a turn-ending card starts one; any other update keeps the current one (the same object,
- * so its timer keeps running) until a new round.
+ * The hold after an update: a turn-ending card that flies in starts one; any other update keeps the current one
+ * (the same object, so its timer keeps running) until a new round.
  */
 export function nextHold(
   hold: Hold | null,
   prev: { view: BlackjackTableView | null; deadline: number | null },
   next: BlackjackTableView | null,
+  /** The new card flies in (not a reconnect's first snapshot or reduced motion): with none, there's nothing to wait for. */
+  dealt: boolean,
 ): Hold | null {
   if (!next || next.phase === "betting" || next.phase === "waiting")
     return null;
-  const ended = prev.view && turnEndedByCard(prev.view, next);
+  const ended = dealt && prev.view && turnEndedByCard(prev.view, next);
   if (!ended) return hold;
   return {
     turn: prev.view!.turn,

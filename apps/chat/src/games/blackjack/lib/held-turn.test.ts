@@ -113,7 +113,7 @@ describe("nextHold", () => {
   const before = { view: playing, deadline: 5_000 };
 
   it("holds the turn, timer and dealer from before the busting card", () => {
-    expect(nextHold(null, before, busted)).toEqual({
+    expect(nextHold(null, before, busted, true)).toEqual({
       turn: { seat: 0, hand: 0 },
       dealer: playing.dealer,
       turnActions: ["hit", "stand"],
@@ -123,43 +123,58 @@ describe("nextHold", () => {
 
   it("leaves no move lit after a double", () => {
     const doubled = view([hand(["10", "6", "3"], { doubled: true })], toNext);
-    expect(nextHold(null, before, doubled)?.turnActions).toEqual([]);
+    expect(nextHold(null, before, doubled, true)?.turnActions).toEqual([]);
   });
 
   it("keeps the same hold through an update that arrives during it", () => {
-    const hold = nextHold(null, before, busted)!;
+    const hold = nextHold(null, before, busted, true)!;
     // Someone sits down at seat 2 while the card is in the air.
     const sat = { ...busted, seats: [...busted.seats] };
     sat.seats[2] = { seat: 2, inRound: false, hands: [] } as never;
-    expect(nextHold(hold, { view: busted, deadline: 9_000 }, sat)).toBe(hold);
+    expect(nextHold(hold, { view: busted, deadline: 9_000 }, sat, true)).toBe(
+      hold,
+    );
   });
 
   it("keeps it through the dealer's turn starting", () => {
-    const hold = nextHold(null, before, busted)!;
+    const hold = nextHold(null, before, busted, true)!;
     const dealer = view([hand(["10", "6", "K"], { outcome: "bust" })], {
       phase: "dealer",
       turn: null,
       dealer: [card("9"), card("7")],
     });
-    expect(nextHold(hold, { view: busted, deadline: null }, dealer)).toBe(hold);
-  });
-
-  it("lets go when a new round starts", () => {
-    const hold = nextHold(null, before, busted)!;
-    const betting = view([], { phase: "betting", turn: null });
-    expect(nextHold(hold, { view: busted, deadline: null }, betting)).toBe(
-      null,
+    expect(nextHold(hold, { view: busted, deadline: null }, dealer, true)).toBe(
+      hold,
     );
   });
 
+  it("lets go when a new round starts", () => {
+    const hold = nextHold(null, before, busted, true)!;
+    const betting = view([], { phase: "betting", turn: null });
+    expect(
+      nextHold(hold, { view: busted, deadline: null }, betting, true),
+    ).toBe(null);
+  });
+
+  it("starts nothing when the card doesn't fly in (reconnect, reduced motion)", () => {
+    expect(nextHold(null, before, busted, false)).toBe(null);
+  });
+
   it("starts nothing for an ordinary update", () => {
-    expect(nextHold(null, before, view([hand(["10", "6", "2"])]))).toBe(null);
+    expect(nextHold(null, before, view([hand(["10", "6", "2"])]), true)).toBe(
+      null,
+    );
   });
 });
 
 describe("withHold", () => {
   it("shows the held turn over the latest cards", () => {
-    const hold = nextHold(null, { view: playing, deadline: 5_000 }, busted)!;
+    const hold = nextHold(
+      null,
+      { view: playing, deadline: 5_000 },
+      busted,
+      true,
+    )!;
     const shown = withHold(busted, hold);
     expect(shown.phase).toBe("players");
     expect(shown.turn).toEqual({ seat: 0, hand: 0 });

@@ -294,6 +294,7 @@ function LiveTable(props: Props) {
     tableView,
     tableDeadline,
     HIT_PAUSE_MS + DEAL_MS,
+    status === "live",
   );
   const chat = useTableChat({ circleId, game: "blackjack" });
   const chatBubbles = useChatBubbles(chat.latest);
