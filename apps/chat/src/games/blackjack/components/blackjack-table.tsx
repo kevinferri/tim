@@ -59,6 +59,7 @@ import { blackjackStandingsQueryKey } from "./api";
 import { BlackjackOff } from "./blackjack-panel";
 import { DealerBlackjackBadge, Hand, ScoredCards, TurnGlow } from "./hand";
 import { ActionBubble, JOINED, useActionBubbles } from "./action-bubbles";
+import { useHeldTurn } from "./held-turn";
 import { useSettlement } from "./settlement";
 import { YourResult } from "./your-result";
 
@@ -274,9 +275,9 @@ function LiveTable(props: Props) {
   const { circleId } = props;
   const queryClient = useQueryClient();
   const {
-    view,
+    view: tableView,
     status,
-    deadline,
+    deadline: tableDeadline,
     notice,
     restartedFrom,
     mySeat,
@@ -288,6 +289,13 @@ function LiveTable(props: Props) {
     circleId,
     game: "blackjack",
   });
+  // What the table shows: a card that ends the turn lands before the turn moves on, so it gives nothing away.
+  const { view, deadline } = useHeldTurn(
+    tableView,
+    tableDeadline,
+    HIT_PAUSE_MS + DEAL_MS,
+    status === "live",
+  );
   const chat = useTableChat({ circleId, game: "blackjack" });
   const chatBubbles = useChatBubbles(chat.latest);
   const tableChat = { ...chat, selfId, disabled: status !== "live" };
@@ -299,7 +307,12 @@ function LiveTable(props: Props) {
     const dealt = view?.seats.flatMap((s, i) => (s?.inRound ? [i] : [])) ?? [];
     return (dealt.length + 1 + dealt.indexOf(seat)) * DEAL_STAGGER_MS + DEAL_MS;
   };
-  const settlement = useSettlement(view, status === "live", mySeat, dealtInMs);
+  const settlement = useSettlement(
+    tableView,
+    status === "live",
+    mySeat,
+    dealtInMs,
+  );
   // Your natural's payout shows in the status for a moment, then the table carries on.
   const myNaturalStamped =
     mySeat !== null && settlement.natural(mySeat).stamped;
@@ -311,7 +324,7 @@ function LiveTable(props: Props) {
     const t = setTimeout(() => setNaturalShowing(false), NATURAL_RESULT_MS);
     return () => clearTimeout(t);
   }, [myNaturalStamped]);
-  const bubbles = useActionBubbles(view, status === "live", mySeat);
+  const bubbles = useActionBubbles(tableView, status === "live", mySeat);
   // A heads-up when the turn comes to you.
   const yourTurnNow =
     status === "live" &&
@@ -467,12 +480,13 @@ function LiveTable(props: Props) {
       canPlace={canPlace}
       cap={cap}
       join={() => sit()}
-      act={act}
+      // A move sent while a turn-ending card is still in flight would only be refused.
+      act={view === tableView ? act : () => {}}
     />
   );
 
   return (
-    <DealProvider live={live} snapshot={view}>
+    <DealProvider live={live} snapshot={tableView}>
       <ChipLaunchProvider>
         <TableLayout
           {...shell}
