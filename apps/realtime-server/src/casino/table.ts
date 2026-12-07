@@ -9,11 +9,13 @@ import {
   TableClosingPayload,
   TableErrorPayload,
   TableGame,
+  Rng,
 } from "@tim/casino";
 import { randomUUID } from "node:crypto";
 import { SocketEvent } from "@tim/socket-types";
 import { AppSocket } from "../lib/socket";
 import { TableChatLog } from "./chat-store";
+import { NetStore } from "./net-store";
 
 export type BaseSeat = {
   occupant: SeatOccupant;
@@ -21,6 +23,17 @@ export type BaseSeat = {
   net: number;
   /** Stood up mid-round; freed once the round ends. */
   leaving: boolean;
+};
+
+/** What the registry hands every table it creates. */
+export type TableDeps = {
+  netStore: NetStore;
+  chatLog: TableChatLog;
+  rng: Rng;
+  /** Lets shutdown, and the user's next sit, await up/down writes already in flight. */
+  trackSettle: (userId: string, write: Promise<void>) => void;
+  onIdle: () => void;
+  onStand?: (userId: string) => void;
 };
 
 type Watcher = {
@@ -39,7 +52,7 @@ const CHAT_WINDOW_MS = 5_000;
 // One per server process, sent in views: it changes only on a restart (tables are dropped and recreated whenever they go idle).
 const SERVER_ID = randomUUID();
 
-export abstract class Table<Seat extends BaseSeat, View> {
+export abstract class Table<Seat extends BaseSeat, View, Action> {
   readonly serverId = SERVER_ID;
 
   protected seats: (Seat | null)[] = Array(SEAT_COUNT).fill(null);
@@ -57,8 +70,16 @@ export abstract class Table<Seat extends BaseSeat, View> {
 
   /** The state as `userId` should see it (poker will hide others' cards). */
   protected abstract viewFor(userId: string): View;
+  /** Seats the user with their all-time up/down; returns an error message, if any. */
+  abstract sit(
+    occupant: SeatOccupant,
+    seat: number,
+    net: number,
+  ): string | null;
   /** Stands the user up; called when their last watching socket goes away. */
   abstract stand(userId: string): string | null;
+  /** Applies a parsed action from a seated player; returns an error message, if any. */
+  abstract act(userId: string, action: Action): string | null;
   /** Puts the table back in a safe state after an unexpected error. */
   protected abstract recover(): void;
 

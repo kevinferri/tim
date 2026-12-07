@@ -11,8 +11,8 @@ import { RoomType, toRoomKey } from "../event-handlers/rooms";
 /** A sit this soon after leaving a seat or their last hand is the same session, so no new invite. */
 export const SESSION_GAP_MS = 5 * 60 * 1000;
 
-// The command whose result renderer draws the game's table invite.
-const GAME_COMMANDS: Record<TableGame, CommandName> = {
+// The command whose result renderer draws the game's table invite; a game without one posts no invite.
+const GAME_COMMANDS: Partial<Record<TableGame, CommandName>> = {
   blackjack: CommandName.Blackjack,
 };
 
@@ -114,7 +114,8 @@ export function createTablePresence(now = () => Date.now()): TablePresence {
     user: SocketUser,
     msSinceLastHand: number | null,
   ) => {
-    if (closing) return;
+    const command = GAME_COMMANDS[game];
+    if (closing || !command) return;
     if (msSinceLastHand !== null && msSinceLastHand < SESSION_GAP_MS) return;
     const stoodAt = lastStood.get(`${circleId}:${user.id}`);
     if (stoodAt !== undefined && now() - stoodAt < SESSION_GAP_MS) return;
@@ -127,7 +128,7 @@ export function createTablePresence(now = () => Date.now()): TablePresence {
       // No text: the chat app draws the whole invite from mediaUrl.
       text: "",
       mediaUrl: tablePath(circleId, game),
-      command: GAME_COMMANDS[game],
+      command,
     });
     server
       .to(toRoomKey({ id: circleId, roomType: RoomType.Circle }))

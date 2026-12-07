@@ -1,5 +1,4 @@
 import {
-  BlackjackTableAction,
   SEAT_COUNT,
   TableErrorCode,
   TableErrorPayload,
@@ -10,32 +9,21 @@ import { isUserInCircle } from "../db/circles";
 import { isGameEnabled } from "../db/circle-games";
 import { CircleStanding } from "../casino/net-store";
 import { CasinoRegistry, casinoRegistry } from "../casino/registry";
+import { isPlayableGame, tableKind } from "../casino/games";
 import { AppSocket } from "../lib/socket";
 import { HandlerArgs, SocketEvent } from "./main";
 import { enqueueRoomOp } from "./rooms";
-
-const ACTION_TYPES = ["bet", "hit", "stand", "double", "split"];
 
 function parseRef(payload: any): TableRef | null {
   if (
     !payload ||
     typeof payload.circleId !== "string" ||
     !payload.circleId ||
-    payload.game !== "blackjack"
+    !isPlayableGame(payload.game)
   ) {
     return null;
   }
   return { circleId: payload.circleId, game: payload.game };
-}
-
-function parseAction(action: any): BlackjackTableAction | null {
-  if (!action || !ACTION_TYPES.includes(action.type)) return null;
-  if (action.type === "bet") {
-    return Number.isInteger(action.amount)
-      ? { type: "bet", amount: action.amount }
-      : null;
-  }
-  return { type: action.type };
 }
 
 function emitError(
@@ -203,7 +191,7 @@ export function registerCasinoHandlers(
   on(SocketEvent.TableAction, (payload: any) => {
     const ref = parseRef(payload);
     if (!ref) return;
-    const action = parseAction(payload.action);
+    const action = tableKind(ref.game).parseAction(payload.action);
     if (!action) return emitError(socket, ref, "Invalid action");
     const table = watchedTable(ref);
     if (table) emitError(socket, ref, table.act(user().id, action));
