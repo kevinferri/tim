@@ -153,9 +153,7 @@ export function registerCasinoHandlers(
     }
     let standing: CircleStanding;
     try {
-      // A settlement still being written would otherwise load stale.
-      await registry.writesSettled(ref.circleId, id);
-      standing = await registry.deps.netStore.load(ref.circleId, id);
+      standing = await registry.loadStanding(ref.circleId, id);
     } catch (err) {
       console.error("casino: up/down load failed", err);
       return emitError(socket, ref, "Couldn't load your up/down. Try again.");

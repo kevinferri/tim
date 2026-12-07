@@ -1,6 +1,7 @@
 import { TableGame } from "@tim/casino";
 import { BaseSeat, Table, TableDeps } from "./table";
 import { BlackjackTable, parseBlackjackAction } from "./blackjack-table";
+import { HoldemTable, parseHoldemAction } from "./holdem-table";
 
 export type AnyTable = Table<BaseSeat, unknown, any>;
 
@@ -15,6 +16,10 @@ const TABLE_KINDS: Partial<Record<TableGame, TableKind>> = {
   blackjack: {
     create: (circleId, deps) => new BlackjackTable(circleId, deps),
     parseAction: parseBlackjackAction,
+  },
+  "texas-holdem": {
+    create: (circleId, deps) => new HoldemTable(circleId, deps),
+    parseAction: parseHoldemAction,
   },
 };
 
