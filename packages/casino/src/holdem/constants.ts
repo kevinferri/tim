@@ -8,6 +8,8 @@ export const HOLDEM_MIN_PLAYERS = 2;
 
 /** Starting points for the live table's pacing; tuned by ear later. */
 export const HOLDEM_TURN_MS = 30_000;
+/** Before the first hand, once a second player sits down. */
+export const HOLDEM_DEAL_MS = 1_500;
 /** Between a betting round ending and the next street being dealt. */
 export const HOLDEM_STREET_MS = 1_000;
 /** Between streets when every hand is face up and the board runs out. */

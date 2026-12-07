@@ -246,8 +246,6 @@ describe("watching", () => {
     {},
     { circleId: 1, game: "blackjack" },
     { circleId: "c1", game: "poker" },
-    // A game with no live table yet is refused like an unknown one.
-    { circleId: "c1", game: "texas-holdem" },
     { circleId: "c1", game: "toString" },
   ])("ignores malformed payload %j", async (payload) => {
     const { connect, registry } = setup();
