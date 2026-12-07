@@ -419,6 +419,30 @@ test("a leaver that leaves one player wins them the pot; an all-in player can't 
   assert.equal(foldSeat(allIn, 0), allIn);
 });
 
+test("a leaver between streets that leaves one player able to bet makes it a run-out", () => {
+  // Unequal stacks can't happen with a fresh 300 each hand; set one up as if stacks carried over.
+  let h = deal({ 0: "Ad Ah", 1: "Kh Kc", 2: "3d 8c" }, { button: 0 });
+  h = {
+    ...h,
+    players: h.players.map((p) => (p.seat === 0 ? { ...p, stack: 17 } : p)),
+  };
+  h = act(h, "raise", 17); // seat 0 all-in
+  h = act(h, "call");
+  h = act(h, "call");
+  assert.equal(h.phase, "street-over");
+  assert.equal(h.runOut, false); // seats 1 and 2 could still bet
+
+  h = foldSeat(h, 2);
+  assert.equal(h.runOut, true);
+  assert.equal(seatOf(h, 0).shown, true);
+  assert.equal(seatOf(h, 1).shown, true);
+  assert.equal(seatOf(h, 2).shown, false);
+  h = nextStreet(h);
+  assert.equal(h.street, "flop");
+  assert.equal(h.phase, "street-over");
+  assert.equal(h.turn, null);
+});
+
 test("a turn that runs out checks if it can, otherwise folds", () => {
   let h = deal({ 0: "3c 8d", 1: "3h 8s", 2: "3d 8c" }, { button: 0 });
   assert.deepEqual(timeoutAction(h, 0), { type: "fold" });

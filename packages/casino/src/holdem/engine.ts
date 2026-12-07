@@ -269,7 +269,8 @@ export function foldSeat(hand: HoldemHand, seat: number): HoldemHand {
   }
   const folded = update(hand, seat, { folded: true, acted: true });
   if (live(folded).length === 1) return settleFold(folded);
-  if (folded.phase !== "betting") return folded;
+  // Between streets, the fold can leave one player who could bet against an all-in: that's a run-out now.
+  if (folded.phase === "street-over") return endStreet(folded);
   // Whoever's turn it is still has to act, unless the fold closed the round.
   return bettingDone(folded) ? endStreet(folded) : folded;
 }
