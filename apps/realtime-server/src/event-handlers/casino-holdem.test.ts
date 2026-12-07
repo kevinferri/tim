@@ -445,6 +445,35 @@ describe("up/down across tables", () => {
     expect(registry.tableCount()).toBe(2);
     void b;
   });
+
+  it("a hand that settles while the player sits down elsewhere is in their new seat's up/down", async () => {
+    const netStore = new InMemoryNetStore();
+    const { connect } = setup(netStore);
+    const [a] = await seat(connect, [0, 1]);
+    await tick(HOLDEM_DEAL_MS);
+
+    // The blackjack sit's read starts before the hand settles and returns what it saw then.
+    const load = netStore.load.bind(netStore);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    vi.spyOn(netStore, "load").mockImplementationOnce(async (...args) => {
+      const stale = await load(...args);
+      await gate;
+      return stale;
+    });
+    const blackjack = { circleId: "c1", game: "blackjack" } as const;
+    const aBlackjack = connect("a");
+    await aBlackjack.trigger(SocketEvent.TableWatch, blackjack);
+    const sitting = aBlackjack.trigger(SocketEvent.TableSit, {
+      ...blackjack,
+      seat: 4,
+    });
+    await tick(0);
+    await act(a, { type: "fold" }); // a loses the small blind mid-read
+    release();
+    await sitting;
+    expect(state(aBlackjack).seats[4]).toMatchObject({ net: -1 });
+  });
 });
 
 describe("views", () => {
