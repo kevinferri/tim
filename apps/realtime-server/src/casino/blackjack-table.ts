@@ -1,4 +1,3 @@
-import { TableChatLog } from "./chat-store";
 import {
   BETTING_WINDOW_MS,
   BlackjackPlayAction,
@@ -13,7 +12,6 @@ import {
   BET_UNIT,
   MIN_BET,
   resultsMs,
-  Rng,
   dealerBlackjackHoldMs,
   SEAT_COUNT,
   SeatOccupant,
@@ -30,8 +28,7 @@ import {
   settle,
   standSeat,
 } from "@tim/casino";
-import { BaseSeat, Table } from "./table";
-import { NetStore } from "./net-store";
+import { BaseSeat, Table, TableDeps } from "./table";
 
 type BlackjackSeat = BaseSeat & {
   bet: number | null;
@@ -46,22 +43,27 @@ const person = ({ userId, name, displayName, imageUrl }: SeatOccupant) => ({
   imageUrl,
 });
 
-export type BlackjackTableDeps = {
-  netStore: NetStore;
-  chatLog: TableChatLog;
-  rng: Rng;
-  /** Lets shutdown, and the user's next sit, await up/down writes already in flight. */
-  trackSettle: (userId: string, write: Promise<void>) => void;
-  onIdle: () => void;
-  onStand?: (userId: string) => void;
-};
-
 const ROUND_FAILED =
   "Something went wrong. This round was cancelled and bets were returned.";
 
 const PLAY_ACTIONS: readonly string[] = ["hit", "stand", "double", "split"];
 
-export class BlackjackTable extends Table<BlackjackSeat, BlackjackTableView> {
+/** Checks a client's action payload; null if it isn't a blackjack action. */
+export function parseBlackjackAction(action: any): BlackjackTableAction | null {
+  if (!action) return null;
+  if (action.type === "bet") {
+    return Number.isInteger(action.amount)
+      ? { type: "bet", amount: action.amount }
+      : null;
+  }
+  return PLAY_ACTIONS.includes(action.type) ? { type: action.type } : null;
+}
+
+export class BlackjackTable extends Table<
+  BlackjackSeat,
+  BlackjackTableView,
+  BlackjackTableAction
+> {
   phase: BlackjackTablePhase = "waiting";
   /** Kept across rounds; public so tests can stack it. */
   shoe: Card[] | null = null;
@@ -70,7 +72,7 @@ export class BlackjackTable extends Table<BlackjackSeat, BlackjackTableView> {
 
   constructor(
     circleId: string,
-    private deps: BlackjackTableDeps,
+    private deps: TableDeps,
   ) {
     super(circleId, "blackjack", deps.onIdle, deps.chatLog);
   }

@@ -1,6 +1,6 @@
 export const SEAT_COUNT = 9;
 
-export type TableGame = "blackjack";
+export type TableGame = "blackjack" | "texas-holdem";
 
 export type SeatOccupant = {
   userId: string;
@@ -30,7 +30,10 @@ export type TableErrorPayload = TableRef & {
 /** The table is closing for a restart; the client says so on the felt, and works out any refund from its last snapshot. */
 export type TableClosingPayload = TableRef;
 
-const TABLE_GAME_NAMES: Record<TableGame, string> = { blackjack: "Blackjack" };
+const TABLE_GAME_NAMES: Record<TableGame, string> = {
+  blackjack: "Blackjack",
+  "texas-holdem": "Texas Hold ’em",
+};
 export const tableGameName = (game: TableGame) => TABLE_GAME_NAMES[game];
 
 /** The status a seated player shows. The text spade, not the emoji: it takes the status text's color. */

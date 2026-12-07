@@ -1,6 +1,6 @@
 import { randomInt } from "crypto";
 import { Rng, TableGame } from "@tim/casino";
-import { BlackjackTable } from "./blackjack-table";
+import { AnyTable, tableKind } from "./games";
 import { NetStore, dbNetStore } from "./net-store";
 import { ChatStore, TableChatLog, dbChatStore } from "./chat-store";
 import { TablePresence, createTablePresence, noopPresence } from "./presence";
@@ -18,7 +18,7 @@ export type CasinoRegistryDeps = {
 
 // Tables live in this process's memory: scaling tim-ws past one instance needs Redis or sticky routing.
 export class CasinoRegistry {
-  private tables = new Map<string, BlackjackTable>();
+  private tables = new Map<string, AnyTable>();
   private pendingWrites = new Set<Promise<void>>();
   private pendingByUser = new Map<string, Set<Promise<void>>>();
   // Per table key, the last chat write; here so a recreated table's loads still wait for it.
@@ -38,7 +38,7 @@ export class CasinoRegistry {
   getOrCreate(circleId: string, game: TableGame) {
     const existing = this.get(circleId, game);
     if (existing) return existing;
-    const table = new BlackjackTable(circleId, {
+    const table = tableKind(game).create(circleId, {
       netStore: this.deps.netStore,
       chatLog: this.chatLog(circleId, game),
       rng: this.deps.rng,

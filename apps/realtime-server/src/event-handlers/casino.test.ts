@@ -246,6 +246,9 @@ describe("watching", () => {
     {},
     { circleId: 1, game: "blackjack" },
     { circleId: "c1", game: "poker" },
+    // A game with no live table yet is refused like an unknown one.
+    { circleId: "c1", game: "texas-holdem" },
+    { circleId: "c1", game: "toString" },
   ])("ignores malformed payload %j", async (payload) => {
     const { connect, registry } = setup();
     const a = connect("a");
@@ -549,6 +552,10 @@ describe("a round", () => {
     expect(lastError(a)).toBe("Invalid action");
     await act(a, { type: "surrender" });
     expect(lastError(a)).toBe("Invalid action");
+    for (const type of ["fold", "check", "call", "raise"]) {
+      await act(a, { type, amount: 10 });
+      expect(lastError(a)).toBe("Invalid action");
+    }
     expect(state(a).seats[0]).toMatchObject({ bet: null });
 
     await bet(a, 50);
