@@ -8,6 +8,8 @@ export const HOLDEM_MIN_PLAYERS = 2;
 
 /** Starting points for the live table's pacing; tuned by ear later. */
 export const HOLDEM_TURN_MS = 30_000;
+/** A player whose turn runs out this many times in a row is stood up, so an idle tab doesn't keep losing blinds. */
+export const HOLDEM_TIMEOUTS_BEFORE_STAND = 2;
 /** Before the first hand, once a second player sits down. */
 export const HOLDEM_DEAL_MS = 1_500;
 /** Between a betting round ending and the next street being dealt. */

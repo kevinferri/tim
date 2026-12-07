@@ -6,6 +6,7 @@ import {
   HOLDEM_RESULTS_MS,
   HOLDEM_RUN_OUT_MS,
   HOLDEM_STREET_MS,
+  HOLDEM_TIMEOUTS_BEFORE_STAND,
   HOLDEM_TURN_MS,
   HoldemHand,
   HoldemSeatView,
@@ -31,9 +32,12 @@ import { BaseSeat, Table, TableDeps } from "./table";
 type HoldemSeat = BaseSeat & {
   /** Dealt into the hand in progress. */
   inHand: boolean;
+  /** Turns in a row that ran out; acting resets it. */
+  timeouts: number;
 };
 
 const HAND_FAILED = "Something went wrong. This hand was cancelled.";
+const STOOD_UP = "You missed two turns in a row, so you were stood up.";
 
 const SIMPLE_ACTIONS: readonly string[] = ["fold", "check", "call"];
 
@@ -103,7 +107,13 @@ export class HoldemTable extends Table<
     }
     if (!this.isSeatFree(seat)) return "Seat is taken";
 
-    this.seats[seat] = { occupant, net, leaving: false, inHand: false };
+    this.seats[seat] = {
+      occupant,
+      net,
+      leaving: false,
+      inHand: false,
+      timeouts: 0,
+    };
     this.announce({ kind: "joined", ...person(occupant) });
     if (this.phase === "waiting") this.scheduleFirstDeal();
     this.broadcast();
@@ -166,6 +176,7 @@ export class HoldemTable extends Table<
         break;
       }
     }
+    this.seats[index]!.timeouts = 0;
     // Every decision gets a fresh turn clock.
     this.turnKey = null;
     this.updateHand(applyHoldemAction(hand, index, action));
@@ -278,10 +289,16 @@ export class HoldemTable extends Table<
   private onTurnTimeout() {
     const hand = this.hand;
     if (hand?.phase !== "betting" || hand.turn === null) return;
+    const index = hand.turn;
+    const seat = this.seats[index]!;
+    seat.timeouts += 1;
     this.turnKey = null;
-    this.updateHand(
-      applyHoldemAction(hand, hand.turn, timeoutAction(hand, hand.turn)),
-    );
+    this.updateHand(applyHoldemAction(hand, index, timeoutAction(hand, index)));
+    if (seat.timeouts >= HOLDEM_TIMEOUTS_BEFORE_STAND && !seat.leaving) {
+      const { userId } = seat.occupant;
+      this.stand(userId);
+      this.emitErrorToUser(userId, STOOD_UP);
+    }
   }
 
   private settleHand() {
@@ -291,6 +308,7 @@ export class HoldemTable extends Table<
     for (const result of holdemResults(this.hand!)) {
       const seat = this.seats[result.seat];
       if (seat) seat.net += result.net;
+      this.deps.onNet(result.userId, result.net);
       this.deps.trackSettle(
         result.userId,
         this.record(result.userId, result.net, result.putIn).catch((err) =>

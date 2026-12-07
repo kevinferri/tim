@@ -44,6 +44,13 @@ export class CasinoRegistry {
       rng: this.deps.rng,
       trackSettle: (userId, write) => this.track(circleId, userId, write),
       onStand: (userId) => void this.presence.stood({ circleId, game, userId }),
+      onNet: (userId, delta) => {
+        for (const other of this.tables.values()) {
+          if (other !== table && other.circleId === circleId) {
+            other.adjustNet(userId, delta);
+          }
+        }
+      },
       onIdle: () => {
         if (this.get(circleId, game) !== table) return;
         table.dispose();

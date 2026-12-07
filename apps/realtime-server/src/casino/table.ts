@@ -34,6 +34,8 @@ export type TableDeps = {
   trackSettle: (userId: string, write: Promise<void>) => void;
   onIdle: () => void;
   onStand?: (userId: string) => void;
+  /** A hand changed this user's up/down; other tables they sit at in the circle show it too. */
+  onNet: (userId: string, delta: number) => void;
 };
 
 type Watcher = {
@@ -204,6 +206,14 @@ export abstract class Table<Seat extends BaseSeat, View, Action> {
     return null;
   }
 
+  /** Another table in the circle settled a hand for this user, so their up/down here moves too. */
+  adjustNet(userId: string, delta: number) {
+    const index = this.seatIndexOf(userId);
+    if (index === null || this.closed) return;
+    this.seats[index]!.net += delta;
+    this.broadcast();
+  }
+
   isSeatFree(seat: number) {
     return this.seats[seat] === null;
   }
@@ -273,6 +283,20 @@ export abstract class Table<Seat extends BaseSeat, View, Action> {
     };
     for (const { socket } of this.watchers.values()) {
       socket.emit(SocketEvent.TableError, payload);
+    }
+  }
+
+  /** Sends an error to every player tab of one user. */
+  protected emitErrorToUser(userId: string, message: string) {
+    const payload: TableErrorPayload = {
+      circleId: this.circleId,
+      game: this.game,
+      message,
+    };
+    for (const w of this.watchers.values()) {
+      if (w.userId === userId && !w.spectator) {
+        w.socket.emit(SocketEvent.TableError, payload);
+      }
     }
   }
 

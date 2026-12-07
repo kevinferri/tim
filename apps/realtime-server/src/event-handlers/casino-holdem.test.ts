@@ -278,20 +278,66 @@ describe("dealing", () => {
 });
 
 describe("turns", () => {
-  it("a turn that runs out folds when facing a bet, and checks when it can", async () => {
+  it("a turn that runs out folds when facing a bet", async () => {
     const { connect } = setup();
-    const [a, b] = await seat(connect, [0, 1]);
+    const [a] = await seat(connect, [0, 1]);
     await tick(HOLDEM_DEAL_MS);
     expect(state(a).msLeft).toBe(HOLDEM_TURN_MS);
     await tick(HOLDEM_TURN_MS); // the small blind, facing the big blind, folds
     expect(state(a).phase).toBe("results");
     expect(state(a).hand!.players[0].folded).toBe(true);
+    expect(state(a).seats[0]).toMatchObject({ leaving: false });
+  });
 
-    await tick(HOLDEM_RESULTS_MS); // button moves to seat 1
+  it("a turn that runs out checks when it can", async () => {
+    const { connect } = setup();
+    const [a, b] = await seat(connect, [0, 1]);
+    await tick(HOLDEM_DEAL_MS);
+    await act(a, { type: "call" });
+    await tick(HOLDEM_TURN_MS); // the big blind has the option and checks
+    expect(state(b).hand!.players[1].folded).toBe(false);
+    expect(state(b).turn).toBe(null);
+  });
+
+  it("stands up a player whose turn runs out twice in a row", async () => {
+    const { connect } = setup();
+    const [a, b] = await seat(connect, [0, 1]);
+    await tick(HOLDEM_DEAL_MS);
+    await tick(HOLDEM_TURN_MS); // a folds the small blind: one miss
+    await tick(HOLDEM_RESULTS_MS); // button to seat 1; a is the big blind
     await act(b, { type: "call" });
-    await tick(HOLDEM_TURN_MS); // seat 0 has the option and checks
-    expect(state(a).hand!.players[0].folded).toBe(false);
-    expect(state(a).turn).toBe(null);
+    await tick(HOLDEM_TURN_MS); // a checks by timeout: two misses
+    expect(lastError(a)).toBe(
+      "You missed two turns in a row, so you were stood up.",
+    );
+    expect(lastError(b)).toBe(undefined);
+    expect(state(b).seats[0]).toMatchObject({ leaving: true });
+    expect(state(b).phase).toBe("results");
+    expect(state(b).hand!.result!.winners).toEqual([1]);
+    await tick(HOLDEM_RESULTS_MS);
+    expect(state(b).seats[0]).toBe(null);
+    expect(state(b).phase).toBe("waiting");
+  });
+
+  it("acting resets the missed-turn count", async () => {
+    const { connect } = setup();
+    const [a, b] = await seat(connect, [0, 1]);
+    await tick(HOLDEM_DEAL_MS);
+    await tick(HOLDEM_TURN_MS); // a misses once
+    await tick(HOLDEM_RESULTS_MS);
+    await act(b, { type: "call" });
+    await act(a, { type: "check" }); // a acts
+    await tick(HOLDEM_STREET_MS);
+    await act(a, { type: "check" });
+    await tick(HOLDEM_TURN_MS); // b misses once
+    await tick(HOLDEM_STREET_MS);
+    expect(state(a).hand!.street).toBe("turn");
+    expect(state(a).turn).toBe(0);
+    await tick(HOLDEM_TURN_MS); // a misses again, but acted in between
+    expect(state(a).turn).toBe(1);
+    expect(lastError(a)).toBe(undefined);
+    expect(state(b).seats[0]).toMatchObject({ leaving: false });
+    expect(state(a).seats[1]).toMatchObject({ leaving: false });
   });
 
   it("every action gets a fresh turn clock", async () => {
@@ -381,6 +427,23 @@ describe("leaving", () => {
     });
     expect(state(b).seats[0]).toMatchObject({ leaving: true });
     void c;
+  });
+});
+
+describe("up/down across tables", () => {
+  it("a hand settled at one table updates the player's up/down at another", async () => {
+    const { connect, registry } = setup();
+    const [a, b] = await seat(connect, [0, 1]);
+    const blackjack = { circleId: "c1", game: "blackjack" } as const;
+    const aBlackjack = connect("a");
+    await aBlackjack.trigger(SocketEvent.TableWatch, blackjack);
+    await aBlackjack.trigger(SocketEvent.TableSit, { ...blackjack, seat: 4 });
+    await tick(HOLDEM_DEAL_MS);
+    await act(a, { type: "fold" }); // a loses the small blind
+    expect(state(a).seats[0]).toMatchObject({ net: -1 });
+    expect(state(aBlackjack).seats[4]).toMatchObject({ net: -1 });
+    expect(registry.tableCount()).toBe(2);
+    void b;
   });
 });
 
