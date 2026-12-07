@@ -5,3 +5,7 @@ export * from "./blackjack/engine";
 export * from "./blackjack/view";
 export * from "./blackjack/protocol";
 export * from "./holdem/evaluate";
+export * from "./holdem/constants";
+export * from "./holdem/engine";
+export * from "./holdem/view";
+export * from "./holdem/protocol";
