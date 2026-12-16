@@ -255,6 +255,8 @@ export function applyHoldemAction(
       };
       break;
     }
+    default:
+      throw new Error(`Unknown action ${(action as { type?: unknown }).type}`);
   }
   return advance(next, seat);
 }
@@ -457,6 +459,8 @@ function settled(
 /** Gives back the part of the biggest bet nobody matched. */
 function refundUncalled(hand: HoldemHand): HoldemHand {
   const sorted = [...hand.players].sort((a, b) => b.putIn - a.putIn);
+  // A player who left after betting forfeits it, matched or not.
+  if (sorted[0].folded) return hand;
   const excess = sorted[0].putIn - (sorted[1]?.putIn ?? 0);
   if (excess <= 0) return hand;
   const seat = sorted[0].seat;
