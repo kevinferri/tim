@@ -360,6 +360,7 @@ test("illegal actions throw and leave the hand unchanged", () => {
   assert.throws(() => act(h, "raise", 5), /from 6 to 300/);
   assert.throws(() => act(h, "raise", 301), /from 6 to 300/);
   assert.throws(() => act(h, "raise", 7.5), /from 6 to 300/);
+  assert.throws(() => act(h, "allin"), /Unknown action allin/);
   assert.equal(JSON.stringify(h), before);
 
   let flop = act(act(act(h, "call"), "call"), "check");
@@ -417,6 +418,26 @@ test("a leaver that leaves one player wins them the pot; an all-in player can't 
   let allIn = deal({ 0: "3c 8d", 1: "3h 8s", 2: "3d 8c" }, { button: 0 });
   allIn = act(allIn, "raise", 300);
   assert.equal(foldSeat(allIn, 0), allIn);
+});
+
+test("a leaver forfeits everything they put in, including a bet nobody called", () => {
+  let h = deal({ 0: "3c 8d", 1: "3h 8s" }, { button: 0 });
+  h = foldSeat(h, 1); // the big blind leaves
+  assert.deepEqual(
+    holdemResults(h).map((r) => r.net),
+    [3, -3],
+  );
+
+  h = deal({ 0: "3c 8d", 1: "3h 8s", 2: "3d 8c" }, { button: 0 });
+  h = act(h, "raise", 100); // seat 0
+  h = foldSeat(h, 0);
+  h = act(h, "fold"); // seat 1
+  assert.equal(h.phase, "settled");
+  assert.deepEqual(
+    holdemResults(h).map((r) => r.net),
+    [-100, -1, 101],
+  );
+  assertNetsZero(h);
 });
 
 test("a leaver between streets that leaves one player able to bet makes it a run-out", () => {
