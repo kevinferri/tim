@@ -304,6 +304,60 @@ describe("casino status", () => {
     });
   });
 
+  describe("at both games' tables", () => {
+    const HOLDEM = casinoStatus("texas-holdem");
+
+    async function sitAtBoth() {
+      const userId = await createUser("🌴 On vacation");
+      const { circleId } = await createCircle(userId);
+      const server = createMockServer();
+      const { presence } = setup();
+      await seat(presence, server, circleId, userId);
+      await seat(presence, server, circleId, userId, null, "texas-holdem");
+      server.emit.mockClear();
+      const stand = (game: TableGame) =>
+        presence.stood({ circleId, game, userId });
+      return { userId, server, stand };
+    }
+
+    it("shows the game they're still playing after leaving the other, then restores", async () => {
+      const { userId, server, stand } = await sitAtBoth();
+      expect((await statusOf(userId)).status).toBe(STATUS);
+
+      await stand("blackjack");
+      expect((await statusOf(userId)).status).toBe(HOLDEM);
+      expect(emitted(server, SocketEvent.UserUpdatedStatus)).toEqual([
+        {
+          user: expect.objectContaining({ id: userId, status: HOLDEM }),
+          automatic: true,
+        },
+      ]);
+
+      await stand("texas-holdem");
+      expect(await statusOf(userId)).toEqual({
+        status: "🌴 On vacation",
+        lastStatusUpdate: SET_AT,
+      });
+    });
+
+    it("leaves the status alone when it already names the remaining game", async () => {
+      const { userId, server, stand } = await sitAtBoth();
+      await stand("texas-holdem");
+      expect((await statusOf(userId)).status).toBe(STATUS);
+      expect(emitted(server, SocketEvent.UserUpdatedStatus)).toEqual([]);
+    });
+
+    it("keeps a status they set themselves", async () => {
+      const { userId, stand } = await sitAtBoth();
+      await pgClient("users")
+        .where("id", userId)
+        .update({ status: "🍔 Lunch" });
+      await stand("blackjack");
+      await stand("texas-holdem");
+      expect((await statusOf(userId)).status).toBe("🍔 Lunch");
+    });
+  });
+
   it.each(["blackjack", "texas-holdem"] as const)(
     "clears a %s status left over from a crash instead of restoring it",
     async (game) => {

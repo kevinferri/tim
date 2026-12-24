@@ -49,8 +49,8 @@ export const noopPresence: TablePresence = {
 type Seated = {
   server: AppServer;
   displayName: string;
-  /** Every table this user sits at; the status comes back when the last one frees. */
-  tables: Set<string>;
+  /** Every table this user sits at, and its game; the status comes back when the last one frees. */
+  tables: Map<string, TableGame>;
   previous: UserStatus;
   status: string;
 };
@@ -142,6 +142,29 @@ export function createTablePresence(now = () => Date.now()): TablePresence {
       });
   };
 
+  /** Left one table but still at another: the status names a game they're still playing. */
+  const showRemaining = async (userId: string, seated: Seated) => {
+    const statuses = [...seated.tables.values()].map(casinoStatus);
+    if (statuses.includes(seated.status)) return;
+    const [status] = statuses;
+    const lastStatusUpdate = new Date(now());
+    const updated = await setUserStatus({
+      userId,
+      status,
+      lastStatusUpdate,
+      ifStatus: seated.status,
+    });
+    // They set their own status while seated: theirs stays.
+    if (!updated) return;
+    seated.status = status;
+    await broadcastStatus(seated.server, {
+      id: userId,
+      displayName: seated.displayName,
+      status,
+      lastStatusUpdate,
+    });
+  };
+
   const restore = async (userId: string, seated: Seated) => {
     const restored = await setUserStatus({
       userId,
@@ -168,7 +191,7 @@ export function createTablePresence(now = () => Date.now()): TablePresence {
           if (closing) return;
           const existing = seatedUsers.get(user.id);
           if (existing) {
-            existing.tables.add(tableKey);
+            existing.tables.set(tableKey, game);
             return;
           }
           const current = await getUserStatus({ userId: user.id });
@@ -181,7 +204,7 @@ export function createTablePresence(now = () => Date.now()): TablePresence {
           seatedUsers.set(user.id, {
             server,
             displayName: user.displayName,
-            tables: new Set([tableKey]),
+            tables: new Map([[tableKey, game]]),
             previous,
             status,
           });
@@ -208,7 +231,7 @@ export function createTablePresence(now = () => Date.now()): TablePresence {
       return enqueue(userId, async () => {
         const seated = seatedUsers.get(userId);
         if (!seated?.tables.delete(`${game}:${circleId}`)) return;
-        if (seated.tables.size > 0) return;
+        if (seated.tables.size > 0) return showRemaining(userId, seated);
         seatedUsers.delete(userId);
         await restore(userId, seated);
       });
