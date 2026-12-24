@@ -21,73 +21,79 @@ async function createCircle(ownerId: string) {
   });
 }
 
+type Stats = {
+  circleId: string;
+  userId: string;
+  game: string;
+  net: number;
+  wagered?: number;
+  handsPlayed?: number;
+};
+
+const record = (rows: Stats[]) =>
+  prismaClient.casinoPlayerStats.createMany({
+    data: rows.map((r) => ({ wagered: 100, handsPlayed: 5, ...r })),
+  });
+
+const nets = (rows: Awaited<ReturnType<typeof getUpDownStandings>>) =>
+  rows.map((r) => [r.user.displayName, r.net]);
+
 describe("getUpDownStandings", () => {
-  it("sums each player's games in the circle, sorted by net", async () => {
+  it("ranks each game on its own hands, sorted by net", async () => {
     const [ada, bo, cy] = await Promise.all(
       ["Ada", "Bo", "Cy"].map(createUser),
     );
     const circle = await createCircle(ada.id);
-    const other = await createCircle(ada.id);
-    await prismaClient.casinoPlayerStats.createMany({
-      data: [
-        {
-          circleId: circle.id,
-          userId: ada.id,
-          game: "blackjack",
-          net: -300,
-          wagered: 500,
-          handsPlayed: 10,
-        },
-        {
-          circleId: circle.id,
-          userId: ada.id,
-          game: "poker",
-          net: 100,
-          wagered: 40,
-          handsPlayed: 2,
-        },
-        {
-          circleId: circle.id,
-          userId: bo.id,
-          game: "blackjack",
-          net: 450,
-          wagered: 350,
-          handsPlayed: 7,
-        },
-        // Another circle's numbers don't count here.
-        {
-          circleId: other.id,
-          userId: bo.id,
-          game: "blackjack",
-          net: 9_000,
-          wagered: 9_000,
-          handsPlayed: 50,
-        },
-        // A row with no hands yet (seated, never played) is left off.
-        {
-          circleId: circle.id,
-          userId: cy.id,
-          game: "blackjack",
-          net: 0,
-          wagered: 0,
-          handsPlayed: 0,
-        },
-      ],
-    });
+    const circleId = circle.id;
+    await record([
+      { circleId, userId: ada.id, game: "blackjack", net: -300 },
+      { circleId, userId: ada.id, game: "texas-holdem", net: 900 },
+      { circleId, userId: bo.id, game: "blackjack", net: 450 },
+      { circleId, userId: bo.id, game: "texas-holdem", net: -50 },
+      // Cy has only ever played hold 'em.
+      { circleId, userId: cy.id, game: "texas-holdem", net: 120 },
+    ]);
 
-    const rows = await getUpDownStandings(circle.id);
-
-    expect(
-      rows.map((r) => [r.user.displayName, r.net, r.wagered, r.handsPlayed]),
-    ).toEqual([
-      ["Bo", 450, 350, 7],
-      ["Ada", -200, 540, 12],
+    expect(nets(await getUpDownStandings(circleId, "blackjack"))).toEqual([
+      ["Bo", 450],
+      ["Ada", -300],
+    ]);
+    expect(nets(await getUpDownStandings(circleId, "texas-holdem"))).toEqual([
+      ["Ada", 900],
+      ["Cy", 120],
+      ["Bo", -50],
     ]);
   });
 
-  it("returns nothing for a circle nobody has played in", async () => {
-    const ada = await createUser("Ada");
+  it("returns hands and amount wagered, and breaks a tie by hands played", async () => {
+    const [ada, bo] = await Promise.all(["Ada", "Bo"].map(createUser));
+    const { id: circleId } = await createCircle(ada.id);
+    const game = "blackjack";
+    await record([
+      { circleId, userId: ada.id, game, net: 10, wagered: 40, handsPlayed: 2 },
+      { circleId, userId: bo.id, game, net: 10, wagered: 350, handsPlayed: 7 },
+    ]);
+
+    const rows = await getUpDownStandings(circleId, game);
+
+    expect(
+      rows.map((r) => [r.user.displayName, r.wagered, r.handsPlayed]),
+    ).toEqual([
+      ["Bo", 350, 7],
+      ["Ada", 40, 2],
+    ]);
+  });
+
+  it("leaves out other circles and players with no hands", async () => {
+    const [ada, bo] = await Promise.all(["Ada", "Bo"].map(createUser));
     const circle = await createCircle(ada.id);
-    await expect(getUpDownStandings(circle.id)).resolves.toEqual([]);
+    const other = await createCircle(ada.id);
+    const game = "blackjack";
+    await record([
+      { circleId: other.id, userId: ada.id, game, net: 9_000 },
+      { circleId: circle.id, userId: bo.id, game, net: 0, handsPlayed: 0 },
+    ]);
+
+    await expect(getUpDownStandings(circle.id, game)).resolves.toEqual([]);
   });
 });

@@ -1,4 +1,5 @@
 // Client calls and cache keys for the Blackjack API route.
+import type { UpDownRow } from "@/games/casino";
 
 const url = (circleId: string, view?: "standings") =>
   `/api/circles/${circleId}/blackjack${view ? `?view=${view}` : ""}`;
@@ -13,18 +14,6 @@ export const blackjackStandingsQueryKey = (circleId: string) => [
 
 export type BlackjackState = { enabled: boolean; isAdmin: boolean };
 
-export type UpDownStanding = {
-  user: {
-    id: string;
-    displayName: string;
-    name: string | null;
-    imageUrl: string | null;
-  };
-  net: number;
-  wagered: number;
-  handsPlayed: number;
-};
-
 async function get<T>(circleId: string, view?: "standings") {
   const res = await fetch(url(circleId, view));
   if (!res.ok) throw new Error("Couldn’t load Blackjack");
@@ -35,7 +24,7 @@ export const fetchBlackjack = (circleId: string) =>
   get<BlackjackState>(circleId);
 
 export const fetchStandings = (circleId: string) =>
-  get<{ standings: UpDownStanding[] }>(circleId, "standings").then(
+  get<{ standings: UpDownRow[] }>(circleId, "standings").then(
     (d) => d.standings,
   );
 

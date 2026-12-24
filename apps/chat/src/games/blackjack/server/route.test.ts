@@ -78,7 +78,7 @@ describe("GET /api/circles/[circleId]/blackjack", () => {
     expect(getBlackjackState).toHaveBeenCalledWith(circleId, "user-1");
   });
 
-  it("returns the circle's up/down standings", async () => {
+  it("returns the circle's blackjack standings", async () => {
     signIn(true);
     vi.mocked(getUpDownStandings).mockResolvedValue([]);
 
@@ -89,7 +89,7 @@ describe("GET /api/circles/[circleId]/blackjack", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ standings: [] });
-    expect(getUpDownStandings).toHaveBeenCalledWith(circleId);
+    expect(getUpDownStandings).toHaveBeenCalledWith(circleId, "blackjack");
   });
 });
 

@@ -5,6 +5,7 @@ import {
 } from "@/games/game-room/server";
 import { getUpDownStandings } from "@/games/casino/server";
 import { ApiError, apiRoute } from "@/lib/api";
+import { BLACKJACK_GAME_ID } from "../lib/game-id";
 import { getBlackjackState, isCircleAdmin, setBlackjackEnabled } from "./model";
 
 export const GET = apiRoute(
@@ -12,7 +13,7 @@ export const GET = apiRoute(
     const { userId, circleId } = await requireCircleMember(context);
     if (new URL(request.url).searchParams.get("view") === "standings") {
       return NextResponse.json({
-        standings: await getUpDownStandings(circleId),
+        standings: await getUpDownStandings(circleId, BLACKJACK_GAME_ID),
       });
     }
     return NextResponse.json(await getBlackjackState(circleId, userId));
