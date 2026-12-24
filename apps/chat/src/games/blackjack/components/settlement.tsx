@@ -1,19 +1,23 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { resultsMs, type BlackjackTableView } from "@tim/casino";
 import { dealerPeekSchedule } from "../lib/dealer-peek";
-import { ChipStack, breakdown, playTableSound } from "@/games/casino";
-import { TALLY_MAX_MS } from "./your-result";
+import {
+  CHIP_MS,
+  FlyingStacks,
+  TALLY_MAX_MS,
+  reducedMotion,
+  type Flight,
+} from "@/games/casino";
 
 // The dealer settles one seat at a time from first base, like a real table.
 const SEAT_STAGGER_MS = 340;
-const SWEEP_MS = 800;
-const PAY_MS = 650;
+const SWEEP_MS = CHIP_MS.sweep;
+const PAY_MS = CHIP_MS.pay;
 // The winnings sit on the bet a moment before the whole stack goes to the player.
 const PAY_HOLD_MS = 350;
-const COLLECT_MS = 800;
+const COLLECT_MS = CHIP_MS.collect;
 // The last seat must start early enough for its chips, and your count-up, to finish within the results phase.
 const lastSeatStartMs = (view: BlackjackTableView) => {
   const hands = view.seats.flatMap((s) => (s?.inRound ? s.hands : []));
@@ -27,124 +31,12 @@ const lastSeatStartMs = (view: BlackjackTableView) => {
 const BUST_SWEEP_DELAY_MS = 910;
 // A natural is paid a beat after its second card lands, once its 21 has slammed in.
 const NATURAL_PAUSE_MS = 650;
-const EASING = "cubic-bezier(0.2, 0.7, 0.3, 1)";
-const CHIP_PX = 36;
 
 const handKey = (seat: number, hand: number) => `${seat}:${hand}`;
 const betSelector = (seat: number, hand: number) =>
   `[data-bet-seat="${seat}"] [data-bet-stack="${hand}"]`;
 const RACK = "[data-chip-rack]";
 const avatarSelector = (seat: number) => `[data-rail-seat="${seat}"]`;
-
-type Flight = {
-  id: string;
-  amount: number;
-  from: string;
-  to: string;
-  ms: number;
-  /** Fades out as it lands (into the rack or the player); otherwise it stays where it lands. */
-  vanish: boolean;
-  /** Your chips, which sound louder than other players'. */
-  mine: boolean;
-  /** Lands beside (or leaves from beside) the bet rather than on it: where the dealer sets a payout down. */
-  toBeside?: boolean;
-  fromBeside?: boolean;
-  /** No sound, for a stack moving alongside another that already makes it. */
-  silent?: boolean;
-};
-
-// Gap between a bet and the payout set beside it.
-const BESIDE_GAP_PX = 4;
-
-/** The center of `sel`, or with `beside`, of a stack set next to it on the outer side (clearing a split's other bet). */
-function centerOf(sel: string, beside = false) {
-  const el = document.querySelector(sel);
-  const r = el?.getBoundingClientRect();
-  if (!r) return null;
-  const y = r.top + r.height / 2;
-  const x = r.left + r.width / 2;
-  if (!beside) return { x, y };
-  const spot = el!.closest("[data-bet-seat]")?.getBoundingClientRect();
-  const left = !!spot && x < spot.left + spot.width / 2 - 1;
-  const reach = r.width / 2 + BESIDE_GAP_PX + CHIP_PX / 2;
-  return { x: left ? x - reach : x + reach, y };
-}
-
-/** A copy of a chip stack flying between two elements on the table, found by selector when it starts. */
-function FlyingStack({
-  flight,
-  onDone,
-}: {
-  flight: Flight;
-  onDone: (id: string) => void;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-
-  useLayoutEffect(() => {
-    const from = centerOf(flight.from, flight.fromBeside);
-    const to = centerOf(flight.to, flight.toBeside);
-    if (!from || !to) return;
-    setAt(to);
-    const el = ref.current;
-    if (!el) return;
-    const dx = from.x - to.x;
-    const dy = from.y - to.y;
-    const anim = el.animate(
-      flight.vanish
-        ? // Solid the whole way, like real chips; they only fade as they drop into the rack or the seat.
-          [
-            { transform: `translate(${dx}px, ${dy}px)`, opacity: 1 },
-            { transform: "none", opacity: 1, offset: 0.9 },
-            { transform: "scale(0.92)", opacity: 0 },
-          ]
-        : [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
-      { duration: flight.ms, easing: EASING, fill: "forwards" },
-    );
-    if (flight.vanish) anim.onfinish = () => onDone(flight.id);
-    // The dealer's grab as they lift off, then the clatter as they land; timeouts, so dev's double
-    // mount cancels the extra ones.
-    const volume = flight.mine ? 0.55 : 0.22;
-    const sound = (play: () => void, ms = 0) =>
-      flight.silent ? undefined : setTimeout(play, ms);
-    const grab = sound(() => playTableSound("chipsHandle", { volume }));
-    const land = sound(
-      () =>
-        playTableSound(flight.vanish ? "chipsCollide" : "chipsStack", {
-          volume,
-        }),
-      flight.ms * 0.85,
-    );
-    return () => {
-      clearTimeout(grab);
-      clearTimeout(land);
-      anim.cancel();
-    };
-    // Once per flight.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flight]);
-
-  return (
-    <div
-      ref={ref}
-      className="pointer-events-none fixed z-50"
-      style={{
-        left: (at?.x ?? 0) - CHIP_PX / 2,
-        top: (at?.y ?? 0) - CHIP_PX / 2,
-        visibility: at ? undefined : "hidden",
-      }}
-    >
-      <ChipStack
-        amount={flight.amount}
-        chips={breakdown(flight.amount)}
-        still
-      />
-    </div>
-  );
-}
-
-const reducedMotion = () =>
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Moves the chips as bets settle: busts and naturals as they happen, everyone else at the end. Live only. */
 export function useSettlement(
@@ -416,16 +308,6 @@ export function useSettlement(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
-  const layer =
-    flights.length > 0 && typeof document !== "undefined"
-      ? createPortal(
-          flights.map((f) => (
-            <FlyingStack key={f.id} flight={f} onDone={removeFlight} />
-          )),
-          document.body,
-        )
-      : null;
-
   return {
     /** This hand's chips have left its bet circle. */
     isMoved: (seat: number, hand: number) => moved.has(handKey(seat, hand)),
@@ -449,6 +331,6 @@ export function useSettlement(
     isSettled: (seat: number) =>
       (settledSeats === "all" || settledSeats.has(seat)) &&
       (!naturalClaimed.has(seat) || naturalPaid.has(seat)),
-    layer,
+    layer: <FlyingStacks flights={flights} onDone={removeFlight} />,
   };
 }

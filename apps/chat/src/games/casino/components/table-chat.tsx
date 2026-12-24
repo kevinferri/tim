@@ -29,6 +29,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { getInitials } from "@/components/ui/user-avatar";
 import { cn } from "@/lib/utils";
+import { BubbleFrame } from "./action-bubble";
 import type { TableChat } from "../use-table-chat";
 
 export type TableChatProps = TableChat & {
@@ -309,8 +310,9 @@ export function ChatBubble({ text, ms }: { text: string; ms: number }) {
       ? `${text.slice(0, BUBBLE_CHARS - 1).trimEnd()}…`
       : text;
   return (
-    <div
-      className="flex animate-chat-bubble flex-col items-center motion-reduce:animate-none"
+    <BubbleFrame
+      tail={{ down: "border-t-white/90", up: "border-b-white/90" }}
+      className="animate-chat-bubble"
       style={{ "--bubble-hold": `${ms - 300}ms` } as CSSProperties}
     >
       {/* Normal letter spacing: the game calls' wide tracking is for one capitalized word. */}
@@ -320,10 +322,6 @@ export function ChatBubble({ text, ms }: { text: string; ms: number }) {
           {shown}
         </span>
       </span>
-      <span
-        aria-hidden
-        className="-mt-px size-0 border-x-[6px] border-t-[7px] border-x-transparent border-t-white/90"
-      />
-    </div>
+    </BubbleFrame>
   );
 }

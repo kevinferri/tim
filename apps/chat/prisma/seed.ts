@@ -97,7 +97,7 @@ const CIRCLES: CircleSpec[] = [
   {
     name: "Sandbox",
     ownerEmail: TIM_SANDBOX_EMAIL,
-    games: ["blackjack"],
+    games: ["blackjack", "texas-holdem"],
     memberEmails: [
       TIM_SANDBOX_EMAIL,
       "socrates@example.com",

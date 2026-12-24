@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   Card,
+  HOLDEM_CHECKED_STREET_MS,
   HOLDEM_DEAL_MS,
   HOLDEM_RESULTS_MS,
   HOLDEM_RUN_OUT_MS,
@@ -144,6 +145,35 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("streets", () => {
+  it("deals the next street sooner when everyone checked, with no chips to gather", async () => {
+    const { connect } = setup();
+    const [a, b] = await seat(connect, [0, 1]);
+    await tick(HOLDEM_DEAL_MS);
+    // Preflop always has the blinds to gather.
+    await act(a, { type: "call" });
+    await act(b, { type: "check" });
+    await tick(HOLDEM_CHECKED_STREET_MS);
+    expect(state(a).hand!.board).toHaveLength(0);
+    await tick(HOLDEM_STREET_MS - HOLDEM_CHECKED_STREET_MS);
+    expect(state(a).hand!.board).toHaveLength(3);
+
+    // Checked through: the turn comes after the short pause.
+    await act(b, { type: "check" });
+    await act(a, { type: "check" });
+    await tick(HOLDEM_CHECKED_STREET_MS);
+    expect(state(a).hand!.board).toHaveLength(4);
+
+    // A bet and a call: the full pause again.
+    await act(b, { type: "bet", amount: 3 });
+    await act(a, { type: "call" });
+    await tick(HOLDEM_CHECKED_STREET_MS);
+    expect(state(a).hand!.board).toHaveLength(4);
+    await tick(HOLDEM_STREET_MS - HOLDEM_CHECKED_STREET_MS);
+    expect(state(a).hand!.board).toHaveLength(5);
+  });
 });
 
 describe("dealing", () => {

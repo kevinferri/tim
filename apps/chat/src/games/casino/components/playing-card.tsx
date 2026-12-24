@@ -50,6 +50,17 @@ export const CARD_PX: Record<
 };
 export const CARD_SIZES = Object.keys(SIZES) as CardSize[];
 
+// A seat's padding around its cards (p-1 on both sides), part of their size on the felt.
+const HAND_PAD_PX = 8;
+/** What a hand of this many cards takes up on the felt. */
+export const cardSpot = (size: CardSize, cards: number) => {
+  const { w, h, overlap } = CARD_PX[size];
+  return {
+    w: w + (cards - 1) * (w - overlap) + HAND_PAD_PX,
+    h: h + HAND_PAD_PX,
+  };
+};
+
 /** Height and width classes, e.g. for an empty card outline. */
 export const cardBox = (size: CardSize) => SIZES[size].card;
 
@@ -84,6 +95,16 @@ export function PlayingCard({
     className,
   );
 
+  const shade = (
+    <div
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute inset-0 rounded-[4px] bg-emerald-950/35 transition-opacity duration-300",
+        !shaded && "opacity-0",
+      )}
+    />
+  );
+
   if (!card) {
     return (
       <div
@@ -93,7 +114,9 @@ export function PlayingCard({
           base,
           "border border-white/70 bg-rose-800 bg-[repeating-linear-gradient(45deg,transparent_0_3px,rgba(255,255,255,0.15)_3px_5px)]",
         )}
-      />
+      >
+        {shade}
+      </div>
     );
   }
 
@@ -107,13 +130,7 @@ export function PlayingCard({
         draggable={false}
         className="pointer-events-none size-full select-none"
       />
-      <div
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute inset-0 rounded-[4px] bg-emerald-950/20 transition-opacity duration-300",
-          !shaded && "opacity-0",
-        )}
-      />
+      {shade}
     </div>
   );
 }

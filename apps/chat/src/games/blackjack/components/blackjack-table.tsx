@@ -15,6 +15,7 @@ import {
   handValue,
 } from "@tim/casino";
 import {
+  ActionBubble,
   BetSpot,
   CARD_PX,
   ChatBubble,
@@ -26,30 +27,38 @@ import {
   DEAL_MS,
   DealProvider,
   DealShoe,
+  JOINED,
+  JoinKey,
   OccupantAvatar,
   PlayerAvatar,
   PlayerSpot,
+  PrintedKey,
+  SoundToggle,
   StatusLine,
   TABLE_NOTICES,
   TableLayout,
+  NetAmount,
+  YourResult,
+  YourSeat,
   cardBox,
+  cardSpot,
+  circleShell,
   handsFit,
+  ignoreKey,
+  isWide,
   playTableSound,
   playYourTurn,
+  truncateName,
   useChatBubbles,
   useTable,
   useTableChat,
   type BetStack,
   type CardSize,
   type Size,
-  UpDown,
+  type TableCircle,
+  TurnGlow,
 } from "@/games/casino";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { SpeakerLoudIcon, SpeakerOffIcon } from "@radix-ui/react-icons";
-import { useMessageSound } from "@/components/dashboard/use-message-sound";
-import { Button } from "@/components/ui/button";
-import { getInitials } from "@/components/ui/user-avatar";
 import { cn } from "@/lib/utils";
 import { PRESS } from "@/lib/press";
 import { useRouter } from "next/navigation";
@@ -57,11 +66,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { BlackjackIcon } from "./icon";
 import { blackjackStandingsQueryKey } from "./api";
 import { BlackjackOff } from "./blackjack-panel";
-import { DealerBlackjackBadge, Hand, ScoredCards, TurnGlow } from "./hand";
-import { ActionBubble, JOINED, useActionBubbles } from "./action-bubbles";
+import { DealerBlackjackBadge, Hand, ScoredCards } from "./hand";
+import { useActionBubbles } from "./action-bubbles";
 import { useHeldTurn } from "./held-turn";
 import { useSettlement } from "./settlement";
-import { YourResult } from "./your-result";
 
 const CHIPS = [5, 25, 100];
 // The tallest dock, the bet builder: chips (36), gap, number keys (20), gap, Place bet / Clear (24).
@@ -86,14 +94,6 @@ type Act = (action: BlackjackTableAction) => void;
 const FIT_HAND_CARDS = 3;
 // Phones lay seats out in a grid, three across, where this size fits.
 const PHONE_CARD_SIZE: CardSize = "lg";
-
-const cardSpot = (size: CardSize, cards: number) => {
-  const { w, h, overlap } = CARD_PX[size];
-  return {
-    w: w + (cards - 1) * (w - overlap) + HAND_PAD_PX,
-    h: h + HAND_PAD_PX,
-  };
-};
 
 /** Cards sized to the seated players and this felt; only changes between rounds so cards don't resize mid-hand. */
 function useCardSize(
@@ -133,22 +133,6 @@ function useCardSize(
   if (felt && !measured) setMeasured(true);
   return size ?? target;
 }
-
-/** Modified keys, typing in a field, and Enter on a focused control (which it activates) aren't table commands. */
-function ignoreKey(e: KeyboardEvent) {
-  if (e.metaKey || e.ctrlKey || e.altKey) return true;
-  const target = e.target as HTMLElement | null;
-  const tag = target?.tagName ?? "";
-  if (
-    target?.isContentEditable ||
-    ["INPUT", "TEXTAREA", "SELECT"].includes(tag)
-  )
-    return true;
-  return e.key === "Enter" && (tag === "BUTTON" || tag === "A");
-}
-
-// The hand's padding (p-1 on both sides), part of a two-card hand's size.
-const HAND_PAD_PX = 8;
 // Between a seat's hands (gap-2).
 const HANDS_GAP_PX = 8;
 
@@ -163,11 +147,6 @@ const AUTO_PLACE_LEAD_MS = 400;
 
 const shrink = (size: CardSize, steps: number) =>
   CARD_SIZES[Math.max(0, CARD_SIZES.indexOf(size) - Math.max(0, steps))];
-
-// Phones lay seats out in a grid, where a seat's hands wrap in its cell; wider screens place seats around the felt.
-const isWide = () =>
-  typeof window !== "undefined" &&
-  window.matchMedia("(min-width: 768px)").matches;
 
 /**
  * A seat's card size for its number of hands: a split steps down one size, and each resplit another, but past
@@ -212,35 +191,15 @@ function seatCardSize(
   return fits.length ? fits[fits.length - 1] : CARD_SIZES[0];
 }
 
-type Props = {
-  circleId: string;
-  circleName: string;
-  circleImageUrl: string | null;
-};
-
 /** The header and print shared by the live table and its off state. */
-function tableShell(
-  { circleId, circleName, circleImageUrl }: Props,
-  view: BlackjackTableView | null,
-) {
+function tableShell(circle: TableCircle, view: BlackjackTableView | null) {
   return {
-    backHref: `/circles/${circleId}`,
-    backLabel: circleName,
-    logoName: circleName,
+    ...circleShell(circle),
     // The house limits until the first snapshot, so the loading table's print matches.
     tableLimits: [
       `MIN BET ${view?.limits.minBet ?? MIN_BET}`,
       `MAX BET ${view?.limits.maxBet ?? MAX_BET}`,
     ],
-    // Same look as the circle in the circles rail.
-    backAvatar: (
-      <Avatar className="size-5">
-        <AvatarImage src={circleImageUrl ?? undefined} alt="" />
-        <AvatarFallback className="text-[9px]">
-          {getInitials(circleName)}
-        </AvatarFallback>
-      </Avatar>
-    ),
     titleIcon: <BlackjackIcon className="size-4" />,
     title: "Blackjack",
   };
@@ -250,7 +209,7 @@ export function BlackjackTable({
   enabled,
   isAdmin,
   ...props
-}: Props & { enabled: boolean; isAdmin: boolean }) {
+}: TableCircle & { enabled: boolean; isAdmin: boolean }) {
   const router = useRouter();
   if (!enabled) {
     return (
@@ -271,7 +230,7 @@ export function BlackjackTable({
   return <LiveTable {...props} />;
 }
 
-function LiveTable(props: Props) {
+function LiveTable(props: TableCircle) {
   const { circleId } = props;
   const queryClient = useQueryClient();
   const {
@@ -493,29 +452,14 @@ function LiveTable(props: Props) {
           chat={tableChat}
           titleAction={<SoundToggle />}
           headerRight={
-            <>
-              {me && (
-                <>
-                  <UpDown
-                    net={liveNet(me, me.seat)}
-                    // Rolls in step with your avatar's up/down.
-                    hold={me.inRound && resultShown(me, me.seat) === null}
-                    // A fixed width, so the header doesn't shift as it rolls.
-                    className="min-w-[4.75rem] justify-end whitespace-nowrap text-sm font-medium"
-                  />
-                  {!me.leaving && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-sm"
-                      onClick={stand}
-                    >
-                      Leave
-                    </Button>
-                  )}
-                </>
-              )}
-            </>
+            me && (
+              <YourSeat
+                net={liveNet(me, me.seat)}
+                hold={me.inRound && resultShown(me, me.seat) === null}
+                leaving={me.leaving}
+                stand={stand}
+              />
+            )
           }
           rack={<ChipRack />}
           // A two-card hand plus the hand's padding: fixes where each bet circle sits.
@@ -571,7 +515,7 @@ function LiveTable(props: Props) {
           status={
             // Your natural counts up as it's paid; your result takes over once the dealer reaches your seat.
             playing && me && naturalShowing ? (
-              <YourResult net={naturalNet(me)} blackjack />
+              <YourResult net={naturalNet(me)} label="Blackjack!" />
             ) : view.phase === "results" &&
               me?.inRound &&
               me.lastNet !== null &&
@@ -580,10 +524,17 @@ function LiveTable(props: Props) {
               !me.hands.some((_, h) => settlement.isSweeping(me.seat, h)) ? (
               <YourResult
                 net={me.lastNet}
-                blackjack={me.hands.some((h) => h.outcome === "blackjack")}
+                label={
+                  me.lastNet > 0
+                    ? me.hands.some((h) => h.outcome === "blackjack")
+                      ? "Blackjack!"
+                      : undefined
+                    : dealerBlackjack
+                      ? "Dealer blackjack"
+                      : undefined
+                }
                 // A natural already counted up; a load or reconnect shows the result as is.
                 still={myNaturalStamped || !settlement.animatingResults}
-                cause={dealerBlackjack ? "Dealer blackjack" : undefined}
               />
             ) : (
               <StatusLine
@@ -763,56 +714,6 @@ function LiveTable(props: Props) {
 
 /** Taking chips back out of your circle: the sound of picking them up. */
 const playChipPickup = () => playTableSound("chipsHandle", { volume: 0.5 });
-
-/** Mutes or unmutes the table, through the app's own sound setting (shared with chat sounds). */
-function SoundToggle() {
-  const on = useMessageSound((s) => s.isMessageSoundEnabled);
-  const toggle = useMessageSound((s) => s.toggleMessageSound);
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="size-8"
-      onClick={toggle}
-      aria-label={on ? "Mute sounds" : "Unmute sounds"}
-      aria-pressed={!on}
-      title={on ? "Mute sounds" : "Unmute sounds"}
-    >
-      {on ? <SpeakerLoudIcon /> : <SpeakerOffIcon />}
-    </Button>
-  );
-}
-
-/** A seat's win or loss on its avatar (never a push). Your win is gold; others' are green. */
-function NetAmount({ net, mine }: { net: number; mine: boolean }) {
-  return (
-    <span
-      className={cn(
-        "text-sm font-semibold tabular-nums",
-        net < 0
-          ? "text-rose-300"
-          : mine
-            ? "text-amber-300"
-            : "text-emerald-300",
-      )}
-    >
-      {net > 0 ? `+${net}` : `−${-net}`}
-    </span>
-  );
-}
-
-// The status is one wide-tracked line, so a long name is cut short to keep "'s turn" on the felt.
-const STATUS_NAME_MAX = 12;
-// By code points, so an emoji at the cut isn't split in half.
-const truncateName = (name: string) => {
-  const chars = Array.from(name);
-  return chars.length > STATUS_NAME_MAX
-    ? `${chars
-        .slice(0, STATUS_NAME_MAX - 1)
-        .join("")
-        .trimEnd()}…`
-    : name;
-};
 
 function statusText(
   view: BlackjackTableView,
@@ -1022,28 +923,6 @@ function Dock({
   return <JoinKey full={full} join={join} />;
 }
 
-/** Join table, printed like the other commands; Enter joins too. */
-function JoinKey({ full, join }: { full: boolean; join: () => void }) {
-  useEffect(() => {
-    if (full) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || ignoreKey(e)) return;
-      e.preventDefault();
-      join();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [full, join]);
-  return (
-    <PrintedKey
-      keyLabel="↵"
-      label={full ? "Table is full" : "Join table"}
-      on={!full}
-      onClick={join}
-    />
-  );
-}
-
 function BetBuilder({
   chips,
   setChips,
@@ -1171,43 +1050,5 @@ function PlayLegend({
         />
       ))}
     </div>
-  );
-}
-
-/** A command printed on the felt with its key: dim until it's usable, then lit. Tappable when lit. */
-function PrintedKey({
-  keyLabel,
-  label,
-  on,
-  onClick,
-}: {
-  keyLabel: string;
-  label: string;
-  on: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={!on}
-      onClick={onClick}
-      className={cn(
-        "flex items-center gap-2 whitespace-nowrap text-[13px] font-semibold uppercase tracking-[0.18em] transition-[color,text-shadow] duration-300",
-        PRESS,
-        on
-          ? "text-white/85 [text-shadow:0_0_6px_rgba(255,255,255,0.2)] hover:text-white"
-          : "cursor-default text-white/20",
-      )}
-    >
-      <kbd
-        className={cn(
-          "flex h-6 min-w-6 items-center justify-center rounded-[3px] border border-current px-1 font-sans text-[13px] font-bold tracking-normal transition-shadow duration-300",
-          on && "shadow-[0_0_6px_rgba(255,255,255,0.12)]",
-        )}
-      >
-        {keyLabel}
-      </kbd>
-      {label}
-    </button>
   );
 }

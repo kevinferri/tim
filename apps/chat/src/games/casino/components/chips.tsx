@@ -1,5 +1,7 @@
 "use client";
 
+import { MAX_SHOWN, STACK_STEP } from "../chip-geometry";
+import { CHIP_MS } from "../chip-timing";
 import {
   createContext,
   useCallback,
@@ -23,7 +25,8 @@ const CHIPS = [
   {
     value: 100,
     face: "#1e1e1e",
-    edge: "#0b0b0b",
+    // Lighter than the face, so a stack of them reads as chips, not one black tube.
+    edge: "#4a4a4a",
     insert: "#f1ece0",
     label: "#f4efe3",
     ink: "#1e1e1e",
@@ -198,13 +201,14 @@ function ChipArt({ colors }: { colors: ChipColors }) {
     </svg>
   );
 }
-const MAX_SHOWN = 8;
-// How far each chip in a stack sits from the one below it, in px: a thin slice, so stacks read as tall.
-const STACK_STEP = 3;
+
+/** How far a stack's top chip rises above its bottom one, in px. */
+export const stackRise = (amount: number) =>
+  (Math.min(MAX_SHOWN, breakdown(amount).length) - 1) * STACK_STEP;
 
 /** Which way a stack builds on screen (a unit vector); a seat points it at the dealer. Straight up by default. */
 export const StackDirectionContext = createContext({ x: 0, y: -1 });
-const CHIP_FLIGHT_MS = 400;
+const CHIP_FLIGHT_MS = CHIP_MS.place;
 
 // One size everywhere: the bar, the bet circles, and in flight. The art draws the chip; this
 // holds it and centers the printed value on the face.
@@ -384,8 +388,11 @@ export function ChipStack({
   dimmed,
   hidden,
   still,
+  max = MAX_SHOWN,
 }: {
   amount: number;
+  /** Most chips shown; the top ones. */
+  max?: number;
   /** The actual chips, bottom to top (e.g. the ones the player clicked). */
   chips?: number[];
   /** Shown on the top chip instead of the amount. */
@@ -401,7 +408,7 @@ export function ChipStack({
   // Drop in only when the stack first appears: placing a picked bet mustn't replay it.
   const [dropIn] = useState(!flyIn && !still);
   const all = chips ?? breakdown(amount);
-  const shown = all.slice(-MAX_SHOWN);
+  const shown = all.slice(-max);
   // Keyed by position in the full stack, so a pick past MAX_SHOWN mounts (and flies in) a new chip.
   const below = all.length - shown.length;
   // Chips still in the air, by key. Until one lands, the stack under it keeps its previous total on top

@@ -49,8 +49,10 @@ export function preloadTableSounds() {
       }),
   ).then(
     () => undefined,
-    // A missing sound just stays silent.
-    () => undefined,
+    // Tried again on the next play; until then the sound stays silent.
+    () => {
+      loading = null;
+    },
   );
 }
 
@@ -66,7 +68,11 @@ export function playTableSound(
   whenReady((ctx) => {
     const takes = SOUNDS[sound];
     const buffer = buffers.get(takes[Math.floor(Math.random() * takes.length)]);
-    if (!buffer) return;
+    // Not loaded (a failed fetch, or a reload of this module dropped them): load again for next time.
+    if (!buffer) {
+      preloadTableSounds();
+      return;
+    }
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     const { rate: base, wander } = TUNING[sound];
@@ -356,6 +362,39 @@ export function playBustSound(loud = false) {
   });
 }
 
+/** A fold: the cards swept into the muck, a low, soft whoosh of air ending in a quiet felt pat as they land (`mine` louder). No card slide, so it never sounds like a deal. */
+export function playFoldSound(mine: boolean) {
+  const level = mine ? 1 : 0.55;
+  whenReady((ctx) => {
+    const at = ctx.currentTime;
+    const ms = 0.5;
+    // Noise swept down through a wide, low band, so it reads as air moving, not the cards' paper.
+    const noise = ctx.createBuffer(
+      1,
+      Math.ceil(ctx.sampleRate * ms),
+      ctx.sampleRate,
+    );
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const source = ctx.createBufferSource();
+    source.buffer = noise;
+    const band = ctx.createBiquadFilter();
+    band.type = "bandpass";
+    band.Q.value = 0.7;
+    band.frequency.setValueAtTime(1400, at);
+    band.frequency.exponentialRampToValueAtTime(260, at + ms);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.12 * level, at + 0.1);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + ms);
+    source.connect(band).connect(gain).connect(master(ctx));
+    source.start(at);
+    source.stop(at + ms);
+    // They land.
+    feltThud(ctx, at + 0.3, 130, 75, 0.12 * level);
+  });
+}
+
 /** A double: the second stack going down beside the first, a heavy chip stack (louder for your own). */
 export function playDoubleSound(mine: boolean) {
   playTableSound("chipsStack", { volume: mine ? 0.65 : 0.3 });
@@ -383,5 +422,16 @@ export function playYourTurn() {
     const frequency = TALLY_LANDING_HZ / 4;
     tallyPluck(ctx, out, frequency, at, 0.04, 1);
     tallyPluck(ctx, out, frequency * 2, at, 0.006, 0.4);
+  });
+}
+
+/** An all-in: the marker chip landing on the felt, a weighty thud (`mine` louder). */
+export function playAllIn(mine: boolean) {
+  whenReady((ctx) => {
+    const at = ctx.currentTime;
+    const level = mine ? 1 : 0.6;
+    feltThud(ctx, at, 170, 70, 0.6 * level);
+    // Its skid settling a beat later.
+    feltThud(ctx, at + 0.07, 220, 140, 0.12 * level);
   });
 }

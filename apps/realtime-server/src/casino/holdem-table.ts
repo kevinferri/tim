@@ -1,7 +1,9 @@
 import {
   BIG_BLIND,
   Card,
+  HOLDEM_CHECKED_STREET_MS,
   HOLDEM_DEAL_MS,
+  HOLDEM_FLOP_MS,
   HOLDEM_MIN_PLAYERS,
   HOLDEM_RESULTS_MS,
   HOLDEM_RUN_OUT_MS,
@@ -71,6 +73,8 @@ export class HoldemTable extends Table<
   private hand: HoldemHand | null = null;
   private button: number | null = null;
   private turnKey: string | null = null;
+  // Chips in when this street began; null preflop, where the blinds are always in.
+  private streetPutIn: number | null = null;
 
   constructor(
     circleId: string,
@@ -256,6 +260,7 @@ export class HoldemTable extends Table<
     this.nextDeck = null;
     for (const [, seat] of players) seat.inHand = true;
     this.phase = "playing";
+    this.streetPutIn = null;
     this.updateHand(
       dealHoldemHand(
         deck,
@@ -276,9 +281,20 @@ export class HoldemTable extends Table<
     if (key !== this.turnKey) {
       this.turnKey = key;
       if (over) {
-        this.setTimer(hand.runOut ? HOLDEM_RUN_OUT_MS : HOLDEM_STREET_MS, () =>
-          this.updateHand(nextStreet(this.hand!)),
-        );
+        const checked =
+          this.streetPutIn !== null && putIn(hand) === this.streetPutIn;
+        const wait = hand.runOut
+          ? HOLDEM_RUN_OUT_MS
+          : hand.street === "preflop"
+            ? HOLDEM_FLOP_MS
+            : checked
+              ? HOLDEM_CHECKED_STREET_MS
+              : HOLDEM_STREET_MS;
+        this.setTimer(wait, () => {
+          const next = nextStreet(this.hand!);
+          this.streetPutIn = putIn(next);
+          this.updateHand(next);
+        });
       } else {
         this.setTimer(HOLDEM_TURN_MS, () => this.onTurnTimeout());
       }
@@ -342,3 +358,6 @@ export class HoldemTable extends Table<
     this.enterWaiting();
   }
 }
+
+const putIn = (hand: HoldemHand) =>
+  hand.players.reduce((sum, p) => sum + p.putIn, 0);

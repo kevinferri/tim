@@ -130,22 +130,41 @@ module.exports = {
           "78%": { transform: "scale(1.04)" },
           "100%": { transform: "scale(1)" },
         },
+        // --rise is 1 for a bubble above its avatar (rising) and -1 below one (dropping).
         "action-bubble": {
-          "0%": { transform: "translateY(14px) scale(0.6)", opacity: "0" },
-          "12%": { transform: "translateY(-2px) scale(1.06)", opacity: "1" },
+          "0%": {
+            transform: "translateY(calc(14px * var(--rise, 1))) scale(0.6)",
+            opacity: "0",
+          },
+          "12%": {
+            transform: "translateY(calc(-2px * var(--rise, 1))) scale(1.06)",
+            opacity: "1",
+          },
           "20%": { transform: "translateY(0) scale(1)", opacity: "1" },
           "80%": { transform: "translateY(0) scale(1)", opacity: "1" },
-          "100%": { transform: "translateY(-2px) scale(1)", opacity: "0" },
+          "100%": {
+            transform: "translateY(calc(-2px * var(--rise, 1))) scale(1)",
+            opacity: "0",
+          },
         },
         // action-bubble's pop-in and fade-out at its 1.5s pace, split so a longer bubble only holds longer.
         "bubble-in": {
-          "0%": { transform: "translateY(14px) scale(0.6)", opacity: "0" },
-          "60%": { transform: "translateY(-2px) scale(1.06)", opacity: "1" },
+          "0%": {
+            transform: "translateY(calc(14px * var(--rise, 1))) scale(0.6)",
+            opacity: "0",
+          },
+          "60%": {
+            transform: "translateY(calc(-2px * var(--rise, 1))) scale(1.06)",
+            opacity: "1",
+          },
           "100%": { transform: "translateY(0) scale(1)", opacity: "1" },
         },
         "bubble-out": {
           "0%": { transform: "translateY(0) scale(1)", opacity: "1" },
-          "100%": { transform: "translateY(-2px) scale(1)", opacity: "0" },
+          "100%": {
+            transform: "translateY(calc(-2px * var(--rise, 1))) scale(1)",
+            opacity: "0",
+          },
         },
         // A won amount landing: up from small, a little past full size, then settling.
         "result-pop": {
