@@ -286,10 +286,13 @@ export function BestHand({
   name,
   boardCards,
   blinds,
+  hidden = false,
 }: {
   name: string | null;
   boardCards: number;
   blinds: string[];
+  /** Nothing at all, not even the blinds. */
+  hidden?: boolean;
 }) {
   const dealingLive = useDealingLive();
   const [shown, setShown] = useState(name);
@@ -302,6 +305,7 @@ export function BestHand({
     // Once per street; a reconnect mustn't restart the wait.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name, boardCards]);
+  if (hidden) return null;
   if (!shown) return <FeltPrint lines={blinds} />;
   const [kind, detail] = shown.split(", ");
   return (

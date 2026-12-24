@@ -247,6 +247,8 @@ function LiveTable(circle: TableCircle) {
           }
           boardCards={hand?.board.length ?? 0}
           blinds={BLINDS_PRINT}
+          // Your win, split or not, already names the hand above the board.
+          hidden={decided && !!hand?.result && !!myPlayer?.won}
         />
       ),
     underSize: BEST_HAND_ROW,
