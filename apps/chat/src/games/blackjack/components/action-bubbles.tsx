@@ -1,19 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { BlackjackTableView } from "@tim/casino";
-import { playDoubleSound, playJoinSound, playStandSound } from "@/games/casino";
+import {
+  BUBBLE_MS,
+  JOINED,
+  joinsBetween,
+  playDoubleSound,
+  playJoinSound,
+  playStandSound,
+  useSeatBubbles,
+} from "@/games/casino";
 
-// How long each bubble shows (its animation stretches to match). A hit is quick: its card says the rest.
-const BUBBLE_MS = 1500;
+// A hit is quick: its card says the rest.
 const HIT_BUBBLE_MS = 1100;
 // A move that busts: gone as its card lands and the Bust badge takes over (the card waits a beat, then flies).
 const SHORT_BUBBLE_MS = 820;
-
-type Bubble = { text: string; id: number; ms: number };
-
-/** A new player's bubble; their avatar snaps into the seat while it shows. */
-export const JOINED = "Joined";
 
 /** A player's hit, double or stand (a timeout reads as one too), inferred from two updates; a split shows itself. */
 function actionBetween(prev: BlackjackTableView, next: BlackjackTableView) {
@@ -42,13 +44,6 @@ function actionBetween(prev: BlackjackTableView, next: BlackjackTableView) {
   return null;
 }
 
-/** Seats a new player sat down in between two updates. */
-function joinsBetween(prev: BlackjackTableView, next: BlackjackTableView) {
-  return next.seats.flatMap((seat, i) =>
-    seat && prev.seats[i]?.occupant.userId !== seat.occupant.userId ? [i] : [],
-  );
-}
-
 /** Each seat's latest action bubble, shown briefly and live only (not on a page load); "Joined" for a new player. */
 export function useActionBubbles(
   view: BlackjackTableView | null,
@@ -56,11 +51,7 @@ export function useActionBubbles(
   mySeat: number | null,
 ) {
   const prev = useRef(view);
-  const next = useRef(0);
-  const [bubbles, setBubbles] = useState<Map<number, Bubble>>(new Map());
-  // Outside the effect's cleanup, which the very next update would run, cancelling the removal.
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const { bubbles, show } = useSeatBubbles();
 
   useEffect(() => {
     const before = prev.current;
@@ -68,24 +59,9 @@ export function useActionBubbles(
     // everyone who sat down meanwhile doesn't get a Joined bubble).
     prev.current = live ? view : null;
     if (!live || !before || !view) return;
-    const show = (seat: number, text: string, ms: number) => {
-      const bubble = { text, id: ++next.current, ms };
-      setBubbles((b) => new Map(b).set(seat, bubble));
-      const timer = setTimeout(
-        () =>
-          setBubbles((b) => {
-            if (b.get(seat)?.id !== bubble.id) return b;
-            const rest = new Map(b);
-            rest.delete(seat);
-            return rest;
-          }),
-        ms,
-      );
-      timers.current.push(timer);
-    };
-    for (const seat of joinsBetween(before, view)) {
+    for (const seat of joinsBetween(before.seats, view.seats)) {
       playJoinSound(seat === mySeat);
-      show(seat, JOINED, BUBBLE_MS);
+      show(seat, JOINED);
     }
     const action = actionBetween(before, view);
     if (!action) return;
@@ -98,26 +74,4 @@ export function useActionBubbles(
   }, [view, live]);
 
   return bubbles;
-}
-
-/** A small speech bubble in the table's printed lettering, with a tail pointing down at the avatar. */
-export function ActionBubble({ text, ms }: { text: string; ms: number }) {
-  return (
-    <div
-      className="flex animate-action-bubble flex-col items-center motion-reduce:animate-none"
-      style={{ animationDuration: `${ms}ms` }}
-    >
-      <span className="flex whitespace-nowrap rounded-full bg-black/85 px-3.5 py-2 text-[13px] font-semibold uppercase tracking-[0.18em] text-white/90 shadow-lg ring-1 ring-white/15 [text-shadow:0_0_6px_rgba(255,255,255,0.2)]">
-        {/* Trimmed to the capitals' height and without the spacing after the last letter, so the padding
-            is the same on all four sides and the word sits dead center. */}
-        <span className="-mr-[0.18em] leading-none [text-box:trim-both_cap_alphabetic]">
-          {text}
-        </span>
-      </span>
-      <span
-        aria-hidden
-        className="-mt-px size-0 border-x-[6px] border-t-[7px] border-x-transparent border-t-black/85"
-      />
-    </div>
-  );
 }

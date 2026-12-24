@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { playTallyKnock } from "@/games/casino";
 import { cn } from "@/lib/utils";
+import { playTallyKnock } from "../sounds";
+import { reducedMotion } from "./flying-stack";
+import { StatusDetail } from "./status-line";
 
 /** The longest count-up, capped to finish inside RESULTS_MS. */
 export const TALLY_MAX_MS = 1800;
@@ -15,12 +17,8 @@ const tally = (amount: number) => {
   };
 };
 
-const reducedMotion = () =>
-  typeof window !== "undefined" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /** Counts from 0 to `to`, easing out, from when it mounts, knocking on even steps of the way. */
-function useCountUp(to: number, still: boolean) {
+export function useCountUp(to: number, still: boolean) {
   const [value, setValue] = useState(() => (still || reducedMotion() ? to : 0));
   useEffect(() => {
     if (still || reducedMotion() || to <= 0) return;
@@ -48,28 +46,24 @@ function useCountUp(to: number, still: boolean) {
 /** Your own result in the status area: a win counts up in gold, a loss is quieter, a push is calm. */
 export function YourResult({
   net,
-  blackjack,
+  label,
+  detail,
   still = false,
-  cause,
 }: {
   net: number;
-  blackjack: boolean;
-  /** Already counted up (a natural paid during play): shows the amount as is. */
+  /** In place of "You won", "You lost" or "Bet returned", e.g. "Blackjack!". */
+  label?: string;
+  /** Under the amount, e.g. the hand that won. */
+  detail?: string | null;
+  /** Already counted up, or not seen live: shows the amount as is. */
   still?: boolean;
-  /** Names why you lost or pushed in place of "You lost"/"Bet returned", e.g. "Dealer blackjack". */
-  cause?: string;
 }) {
   const shown = useCountUp(Math.max(net, 0), still);
   const win = net > 0;
-  const label = win
-    ? blackjack
-      ? "Blackjack!"
-      : "You won"
-    : (cause ?? (net < 0 ? "You lost" : "Bet returned"));
 
   return (
     <div
-      className="flex h-14 w-80 flex-col items-center justify-center"
+      className="flex min-h-14 w-80 flex-col items-center justify-center"
       aria-live="polite"
     >
       <p
@@ -78,7 +72,7 @@ export function YourResult({
           win ? "text-amber-300" : "text-white/60",
         )}
       >
-        {label}
+        {label ?? (win ? "You won" : net < 0 ? "You lost" : "Bet returned")}
       </p>
       {win ? (
         <p
@@ -101,6 +95,11 @@ export function YourResult({
         >
           {net < 0 ? `−${(-net).toLocaleString()}` : "Push"}
         </p>
+      )}
+      {detail && (
+        <div className="mt-2 delay-300 duration-300 animate-in fade-in fill-mode-both">
+          <StatusDetail>{detail}</StatusDetail>
+        </div>
       )}
     </div>
   );
