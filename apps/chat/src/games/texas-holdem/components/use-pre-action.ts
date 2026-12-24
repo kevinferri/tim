@@ -44,11 +44,19 @@ export function usePreAction({
     !me.allIn &&
     hand!.phase === "betting" &&
     !hand!.runOut;
-  // Read off the hand rather than cleared: bets only grow within a street, so a lapsed one stays lapsed.
   const pre =
     open && picked?.street === street && stillHolds(picked.pre, call, me!.stack)
       ? picked.pre
       : null;
+
+  // Spent when the hand ends (handKey repeats heads-up, so it can't tell hands apart) or when your turn comes
+  // and it doesn't play: you act yourself, and your own bet could bring the price back to a lapsed pick's.
+  const [turnSeen, setTurnSeen] = useState(myTurn);
+  if (myTurn !== turnSeen) {
+    setTurnSeen(myTurn);
+    if (myTurn && !pre) setPicked(null);
+  }
+  if (picked && (!hand || hand.result)) setPicked(null);
 
   const legal = myTurn ? hand?.legal : null;
   useEffect(() => {
