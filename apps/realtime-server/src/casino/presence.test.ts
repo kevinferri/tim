@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SocketEvent } from "@tim/socket-types";
-import { casinoStatus } from "@tim/casino";
+import { TableGame, casinoStatus } from "@tim/casino";
 import { pgClient, resetDb } from "../test/db";
 import { createMockServer, createMockSocket } from "../test/socket-mocks";
 import { decrypt } from "../lib/encryption";
@@ -73,11 +73,12 @@ async function seat(
   circleId: string,
   userId: string,
   msSinceLastHand: number | null = null,
+  game: TableGame = "blackjack",
 ) {
   await presence.seated({
     server: server as any,
     circleId,
-    game: "blackjack",
+    game,
     user: { id: userId, displayName: "Test" } as any,
     msSinceLastHand,
   });
@@ -113,6 +114,33 @@ describe("sit announcement", () => {
         command: "blackjack",
       }),
     ]);
+  });
+
+  it("posts a hold 'em table's invite, and shows the hold 'em status", async () => {
+    const userId = await createUser();
+    const { circleId, topicId } = await createCircle(userId);
+    const { presence } = setup();
+
+    await seat(
+      presence,
+      createMockServer(),
+      circleId,
+      userId,
+      null,
+      "texas-holdem",
+    );
+
+    const rows = await pgClient("messages").where({ topicId });
+    expect(rows).toEqual([
+      expect.objectContaining({
+        mediaUrl: `/circles/${circleId}/casino/texas-holdem`,
+        command: "holdem",
+      }),
+    ]);
+    expect((await statusOf(userId)).status).toBe(casinoStatus("texas-holdem"));
+
+    await presence.stood({ circleId, game: "texas-holdem", userId });
+    expect((await statusOf(userId)).status).toBeNull();
   });
 
   it("posts again for a new session, but not mid-session", async () => {
@@ -276,17 +304,20 @@ describe("casino status", () => {
     });
   });
 
-  it("clears a casino status left over from a crash instead of restoring it", async () => {
-    const userId = await createUser(STATUS);
-    const { circleId } = await createCircle(userId);
-    const server = createMockServer();
-    const { presence } = setup();
+  it.each(["blackjack", "texas-holdem"] as const)(
+    "clears a %s status left over from a crash instead of restoring it",
+    async (game) => {
+      const userId = await createUser(casinoStatus(game));
+      const { circleId } = await createCircle(userId);
+      const server = createMockServer();
+      const { presence } = setup();
 
-    await seat(presence, server, circleId, userId);
-    await presence.stood({ circleId, game: "blackjack", userId });
+      await seat(presence, server, circleId, userId);
+      await presence.stood({ circleId, game: "blackjack", userId });
 
-    expect((await statusOf(userId)).status).toBeNull();
-  });
+      expect((await statusOf(userId)).status).toBeNull();
+    },
+  );
 
   it("restores everyone still seated at shutdown", async () => {
     const userId = await createUser("🎧 Focusing");

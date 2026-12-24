@@ -159,13 +159,14 @@ describe("executeCommand 8ball", () => {
 });
 
 describe("CommandName", () => {
-  it("covers giphy, youtube, tim, roll, 8ball, samepage, gameroom, wordsmith, and blackjack", () => {
+  it("covers giphy, youtube, tim, roll, 8ball, samepage, gameroom, wordsmith, blackjack, and holdem", () => {
     expect(Object.values(CommandName).sort()).toEqual(
       [
         "8ball",
         "blackjack",
         "gameroom",
         "giphy",
+        "holdem",
         "roll",
         "samepage",
         "wordsmith",

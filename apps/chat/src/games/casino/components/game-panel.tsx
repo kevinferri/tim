@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import Link from "next/link";
+import { tableGameName, type TableRef } from "@tim/casino";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -9,54 +10,54 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { getInitials } from "@/components/ui/user-avatar";
 import { cn } from "@/lib/utils";
-import { EmptyState, UpDownStandings, useTableSeats } from "@/games/casino";
-import { BLACKJACK_GAME_ID } from "../lib/game-id";
-import { blackjackTablePath } from "../lib/table-link";
 import { useGameRoomStore } from "@/games/game-room";
 import {
-  blackjackQueryKey,
-  blackjackStandingsQueryKey,
-  fetchBlackjack,
+  casinoGameQueryKey,
+  casinoStandingsQueryKey,
+  fetchCasinoGame,
   fetchStandings,
-  setBlackjackEnabled,
-} from "./api";
-import { BlackjackIcon } from "./icon";
-import type { BlackjackView } from "./view-store";
+  setCasinoGameEnabled,
+} from "../api";
+import { casinoTablePath } from "../table-link";
+import { useTableSeats } from "../use-table-seats";
+import {
+  setCasinoView,
+  setShownCasinoView,
+  useCasinoView,
+  type CasinoView,
+} from "../view-store";
+import { EmptyState } from "./empty-state";
+import { UpDownStandings } from "./up-down-standings";
 
-type Props = {
-  circleId: string;
-  view: BlackjackView;
-  onViewChange: (view: BlackjackView) => void;
-  /** The tab on screen, for the sheet's title; null while loading or off. */
-  onShownChange: (shown: BlackjackView | null) => void;
-};
-
-export function useSetBlackjackEnabled(circleId: string) {
+function useSetCasinoGameEnabled(table: TableRef) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (enabled: boolean) => setBlackjackEnabled(circleId, enabled),
+    mutationFn: (enabled: boolean) => setCasinoGameEnabled(table, enabled),
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: blackjackQueryKey(circleId) }),
+      queryClient.invalidateQueries({ queryKey: casinoGameQueryKey(table) }),
   });
 }
 
-export function BlackjackPanel({
+/** A casino game's Game room panel. */
+export function CasinoGamePanel({
   circleId,
-  view,
-  onViewChange,
-  onShownChange,
-}: Props) {
+  game,
+  icon,
+  pitch,
+}: TableRef & { icon: ReactNode; pitch: string }) {
+  const table = { circleId, game };
+  const { view } = useCasinoView(game);
   const { data, isLoading, error } = useQuery({
-    queryKey: blackjackQueryKey(circleId),
-    queryFn: () => fetchBlackjack(circleId),
+    queryKey: casinoGameQueryKey(table),
+    queryFn: () => fetchCasinoGame(table),
   });
   // Settings is the admin's only; anyone else picking it (e.g. from another circle) sees Play.
   const activeView = view === "settings" && !data?.isAdmin ? "play" : view;
   const shown = data?.enabled ? activeView : null;
   useEffect(() => {
-    onShownChange(shown);
-    return () => onShownChange(null);
-  }, [shown, onShownChange]);
+    setShownCasinoView(game, shown);
+    return () => setShownCasinoView(game, null);
+  }, [game, shown]);
 
   if (isLoading) {
     return (
@@ -69,7 +70,7 @@ export function BlackjackPanel({
   if (error || !data) {
     return (
       <div className="p-4 text-sm text-muted-foreground">
-        Couldn’t load Blackjack. Try again.
+        Couldn’t load {tableGameName(game)}. Try again.
       </div>
     );
   }
@@ -77,17 +78,15 @@ export function BlackjackPanel({
   if (!data.enabled) {
     return (
       <div className="flex flex-1 flex-col justify-center">
-        <BlackjackOff circleId={circleId} isAdmin={data.isAdmin} />
+        <CasinoGameOff table={table} icon={icon} isAdmin={data.isAdmin} />
       </div>
     );
   }
 
-  const tabs: [BlackjackView, string][] = [
+  const tabs: [CasinoView, string][] = [
     ["play", "Play"],
     ["standings", "Standings"],
-    ...(data.isAdmin
-      ? [["settings", "Settings"] as [BlackjackView, string]]
-      : []),
+    ...(data.isAdmin ? [["settings", "Settings"] as [CasinoView, string]] : []),
   ];
 
   return (
@@ -99,7 +98,7 @@ export function BlackjackPanel({
             size="sm"
             variant={activeView === id ? "secondary" : "ghost"}
             className="h-7 text-xs"
-            onClick={() => onViewChange(id)}
+            onClick={() => setCasinoView(game, id)}
           >
             {label}
           </Button>
@@ -108,12 +107,12 @@ export function BlackjackPanel({
 
       <ScrollArea className="flex-1">
         <div className="flex flex-col gap-4 p-4">
-          {activeView === "play" && <PlayView circleId={circleId} />}
-          {activeView === "standings" && <Standings circleId={circleId} />}
+          {activeView === "play" && <PlayView table={table} pitch={pitch} />}
+          {activeView === "standings" && <Standings table={table} />}
           {activeView === "settings" && (
             <SettingsView
-              circleId={circleId}
-              onTurnedOff={() => onViewChange("play")}
+              table={table}
+              onTurnedOff={() => setCasinoView(game, "play")}
             />
           )}
         </div>
@@ -123,21 +122,24 @@ export function BlackjackPanel({
 }
 
 /** The off state, in the Game room and on the table page; `onTurnedOn` runs after the circle's admin turns it on. */
-export function BlackjackOff({
-  circleId,
+export function CasinoGameOff({
+  table,
+  icon,
   isAdmin,
   onTurnedOn,
 }: {
-  circleId: string;
+  table: TableRef;
+  icon: ReactNode;
   isAdmin: boolean;
   onTurnedOn?: () => void;
 }) {
-  const setEnabled = useSetBlackjackEnabled(circleId);
+  const name = tableGameName(table.game);
+  const setEnabled = useSetCasinoGameEnabled(table);
 
   return (
     <EmptyState
-      icon={<BlackjackIcon />}
-      title="Blackjack is off for this circle"
+      icon={icon}
+      title={`${name} is off for this circle`}
       description={
         isAdmin
           ? "Turning it on opens a live table for everyone in this circle. Every hand counts toward each player’s all-time up/down."
@@ -151,7 +153,7 @@ export function BlackjackOff({
               onClick={() => setEnabled.mutate(true, { onSuccess: onTurnedOn })}
               disabled={setEnabled.isPending}
             >
-              Turn on Blackjack
+              Turn on {name}
             </Button>
             {setEnabled.error && (
               <p className="text-sm text-destructive">
@@ -165,30 +167,28 @@ export function BlackjackOff({
   );
 }
 
-function Standings({ circleId }: { circleId: string }) {
+function Standings({ table }: { table: TableRef }) {
   const { data, isLoading } = useQuery({
-    queryKey: blackjackStandingsQueryKey(circleId),
-    queryFn: () => fetchStandings(circleId),
+    queryKey: casinoStandingsQueryKey(table),
+    queryFn: () => fetchStandings(table),
   });
   return <UpDownStandings rows={data ?? []} isLoading={isLoading} />;
 }
 
-function PlayView({ circleId }: { circleId: string }) {
+function PlayView({ table, pitch }: { table: TableRef; pitch: string }) {
   const close = useGameRoomStore((s) => s.close);
 
   return (
     <div className="flex flex-col items-center gap-4 px-4 py-8 text-center">
       <div className="space-y-1">
         <div className="text-sm font-medium">The table is open</div>
-        <div className="text-sm text-muted-foreground">
-          Pull up a seat and play against the dealer with your circle.
-        </div>
+        <div className="text-sm text-muted-foreground">{pitch}</div>
       </div>
-      <AtTheTable circleId={circleId} />
+      <AtTheTable table={table} />
       <Button asChild size="sm">
         {/* Its own tab, so the chat stays open beside it. */}
         <Link
-          href={blackjackTablePath(circleId)}
+          href={casinoTablePath(table)}
           target="_blank"
           rel="noopener"
           onClick={close}
@@ -211,8 +211,8 @@ function playingSentence(names: string[]) {
   return `${shown.join(", ")} and ${last} are playing`;
 }
 
-function AtTheTable({ circleId }: { circleId: string }) {
-  const occupants = useTableSeats({ circleId, game: BLACKJACK_GAME_ID });
+function AtTheTable({ table }: { table: TableRef }) {
+  const occupants = useTableSeats(table);
   // One fixed height for loading, empty and full, so the button below never moves.
   const box = "flex h-14 flex-col items-center justify-center gap-2";
   if (!occupants) return <div className={box} aria-hidden />;
@@ -259,17 +259,18 @@ function AtTheTable({ circleId }: { circleId: string }) {
 
 // Admin-only.
 function SettingsView({
-  circleId,
+  table,
   onTurnedOff,
 }: {
-  circleId: string;
+  table: TableRef;
   onTurnedOff: () => void;
 }) {
-  const setEnabled = useSetBlackjackEnabled(circleId);
+  const name = tableGameName(table.game);
+  const setEnabled = useSetCasinoGameEnabled(table);
 
   return (
     <div className="flex flex-col gap-2 text-sm">
-      <div className="font-medium">Turn off Blackjack</div>
+      <div className="font-medium">Turn off {name}</div>
       <p className="text-muted-foreground">
         Closes the table to new players in this circle. Anyone seated can finish
         up, everyone’s up/down is kept, and you can turn it back on anytime.
@@ -283,7 +284,7 @@ function SettingsView({
         }
         disabled={setEnabled.isPending}
       >
-        Turn off Blackjack for this circle
+        Turn off {name} for this circle
       </Button>
       {setEnabled.error && (
         <p className="text-destructive">{setEnabled.error.message}</p>

@@ -5,7 +5,6 @@ import type { ParsedCommand } from "@tim/commands";
 import {
   GameRoomButton as GameRoomButtonBase,
   GameRoomSheet,
-  type ComingSoonGame,
   type GameDefinition,
 } from "@/games/game-room";
 import { blackjackGame } from "@/games/blackjack";
@@ -13,8 +12,12 @@ import { samePageGame, samePageNotificationCopy } from "@/games/same-page";
 import { texasHoldemGame } from "@/games/texas-holdem";
 import { wordsmithGame, wordsmithNotificationCopy } from "@/games/wordsmith";
 
-const GAMES: GameDefinition[] = [samePageGame, wordsmithGame, blackjackGame];
-const COMING_SOON: ComingSoonGame[] = [texasHoldemGame];
+const GAMES: GameDefinition[] = [
+  samePageGame,
+  wordsmithGame,
+  blackjackGame,
+  texasHoldemGame,
+];
 
 /** Runs a game's slash command in the browser; false means send it as a normal message. */
 export function runGameCommand(
@@ -32,9 +35,7 @@ export const gameNotificationCopy = {
 };
 
 export function GameRoomSheetHost({ circleId }: { circleId: string }) {
-  return (
-    <GameRoomSheet circleId={circleId} games={GAMES} comingSoon={COMING_SOON} />
-  );
+  return <GameRoomSheet circleId={circleId} games={GAMES} />;
 }
 
 export function GameRoomButton(props: {

@@ -9,6 +9,7 @@ export enum CommandName {
   GameRoom = "gameroom",
   Wordsmith = "wordsmith",
   Blackjack = "blackjack",
+  Holdem = "holdem",
 }
 
 // Every token a user can type after "/", mapped to the canonical command it resolves to.
@@ -24,6 +25,7 @@ export const COMMAND_ALIASES: Record<string, CommandName> = {
   gameroom: CommandName.GameRoom,
   wordsmith: CommandName.Wordsmith,
   blackjack: CommandName.Blackjack,
+  holdem: CommandName.Holdem,
 };
 
 export type ParsedCommand = {
@@ -71,6 +73,7 @@ const COMMAND_DESCRIPTIONS: Record<CommandName, string> = {
   [CommandName.GameRoom]: "Open the Game room",
   [CommandName.Wordsmith]: "Wordsmith daily word (play, results, stats)",
   [CommandName.Blackjack]: "Open the blackjack table (play, standings)",
+  [CommandName.Holdem]: "Open the Texas hold ’em table (play, standings)",
 };
 
 // Kept separate from COMMAND_DESCRIPTIONS so usage examples aren't crammed into descriptive prose.
@@ -84,6 +87,7 @@ const COMMAND_USAGE: Record<CommandName, string> = {
   [CommandName.GameRoom]: "/gameroom",
   [CommandName.Wordsmith]: "/wordsmith",
   [CommandName.Blackjack]: "/blackjack",
+  [CommandName.Holdem]: "/holdem",
 };
 
 export type SamePageSubcommand =
