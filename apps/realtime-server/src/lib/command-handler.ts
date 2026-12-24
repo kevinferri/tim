@@ -110,6 +110,7 @@ const commandExecutors: Record<CommandName, CommandExecutor> = {
     "🎮 Type /gameroom to open the Game room.",
   [CommandName.Wordsmith]: async () => "🪶 Type /wordsmith to open Wordsmith.",
   [CommandName.Blackjack]: async () => "🃏 Type /blackjack to open Blackjack.",
+  [CommandName.Holdem]: async () => "♠️ Type /holdem to open Texas Hold ’em.",
   [CommandName.Tim]: async (prompt, { socket, server, payload }) => {
     const topicKey = toRoomKey({
       id: payload.topicId,

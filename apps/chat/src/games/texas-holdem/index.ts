@@ -1,3 +1,3 @@
-// Client-safe entry point for Texas Hold 'em. Not launched yet: the Game room lists it as coming soon, and the table is reachable by URL only.
-export { texasHoldemGame } from "./components/game";
+// Client-safe entry point for Texas Hold 'em. Outside this folder, import only from here or ./server.
+export { TexasHoldemInvite, texasHoldemGame } from "./components/game";
 export { TexasHoldemTable } from "./components/texas-holdem-table";

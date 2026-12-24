@@ -1,4 +1,4 @@
-import { TableGame, casinoStatus } from "@tim/casino";
+import { TableGame, casinoStatus, isCasinoStatus } from "@tim/casino";
 import { CommandName } from "@tim/commands";
 import { SocketEvent } from "@tim/socket-types";
 import { getCircleIdsForUser, getDefaultTopicId } from "../db/circles";
@@ -11,9 +11,10 @@ import { RoomType, toRoomKey } from "../event-handlers/rooms";
 /** A sit this soon after leaving a seat or their last hand is the same session, so no new invite. */
 export const SESSION_GAP_MS = 5 * 60 * 1000;
 
-// The command whose result renderer draws the game's table invite; a game without one posts no invite.
-const GAME_COMMANDS: Partial<Record<TableGame, CommandName>> = {
+// The command whose result renderer draws the game's table invite.
+const GAME_COMMANDS: Record<TableGame, CommandName> = {
   blackjack: CommandName.Blackjack,
+  "texas-holdem": CommandName.Holdem,
 };
 
 /** Stored as a sit-down message's mediaUrl; the chat app draws the table invite from it. */
@@ -48,8 +49,8 @@ export const noopPresence: TablePresence = {
 type Seated = {
   server: AppServer;
   displayName: string;
-  /** Every table this user sits at; the status comes back when the last one frees. */
-  tables: Set<string>;
+  /** Every table this user sits at, and its game; the status comes back when the last one frees. */
+  tables: Map<string, TableGame>;
   previous: UserStatus;
   status: string;
 };
@@ -114,8 +115,7 @@ export function createTablePresence(now = () => Date.now()): TablePresence {
     user: SocketUser,
     msSinceLastHand: number | null,
   ) => {
-    const command = GAME_COMMANDS[game];
-    if (closing || !command) return;
+    if (closing) return;
     if (msSinceLastHand !== null && msSinceLastHand < SESSION_GAP_MS) return;
     const stoodAt = lastStood.get(`${circleId}:${user.id}`);
     if (stoodAt !== undefined && now() - stoodAt < SESSION_GAP_MS) return;
@@ -128,7 +128,7 @@ export function createTablePresence(now = () => Date.now()): TablePresence {
       // No text: the chat app draws the whole invite from mediaUrl.
       text: "",
       mediaUrl: tablePath(circleId, game),
-      command,
+      command: GAME_COMMANDS[game],
     });
     server
       .to(toRoomKey({ id: circleId, roomType: RoomType.Circle }))
@@ -140,6 +140,29 @@ export function createTablePresence(now = () => Date.now()): TablePresence {
         createdAt: saved.createdAt ?? new Date(),
         highlights: [],
       });
+  };
+
+  /** Left one table but still at another: the status names a game they're still playing. */
+  const showRemaining = async (userId: string, seated: Seated) => {
+    const statuses = [...seated.tables.values()].map(casinoStatus);
+    if (statuses.includes(seated.status)) return;
+    const [status] = statuses;
+    const lastStatusUpdate = new Date(now());
+    const updated = await setUserStatus({
+      userId,
+      status,
+      lastStatusUpdate,
+      ifStatus: seated.status,
+    });
+    // They set their own status while seated: theirs stays.
+    if (!updated) return;
+    seated.status = status;
+    await broadcastStatus(seated.server, {
+      id: userId,
+      displayName: seated.displayName,
+      status,
+      lastStatusUpdate,
+    });
   };
 
   const restore = async (userId: string, seated: Seated) => {
@@ -168,21 +191,20 @@ export function createTablePresence(now = () => Date.now()): TablePresence {
           if (closing) return;
           const existing = seatedUsers.get(user.id);
           if (existing) {
-            existing.tables.add(tableKey);
+            existing.tables.set(tableKey, game);
             return;
           }
           const current = await getUserStatus({ userId: user.id });
           if (!current) return;
           const status = casinoStatus(game);
           // Left over from a crash mid-session: nothing worth restoring.
-          const previous =
-            current.status === status
-              ? { status: null, lastStatusUpdate: null }
-              : current;
+          const previous = isCasinoStatus(current.status)
+            ? { status: null, lastStatusUpdate: null }
+            : current;
           seatedUsers.set(user.id, {
             server,
             displayName: user.displayName,
-            tables: new Set([tableKey]),
+            tables: new Map([[tableKey, game]]),
             previous,
             status,
           });
@@ -209,7 +231,7 @@ export function createTablePresence(now = () => Date.now()): TablePresence {
       return enqueue(userId, async () => {
         const seated = seatedUsers.get(userId);
         if (!seated?.tables.delete(`${game}:${circleId}`)) return;
-        if (seated.tables.size > 0) return;
+        if (seated.tables.size > 0) return showRemaining(userId, seated);
         seatedUsers.delete(userId);
         await restore(userId, seated);
       });

@@ -34,11 +34,20 @@ const TABLE_GAME_NAMES: Record<TableGame, string> = {
   blackjack: "Blackjack",
   "texas-holdem": "Texas Hold ’em",
 };
+export const isTableGame = (game: string): game is TableGame =>
+  Object.prototype.hasOwnProperty.call(TABLE_GAME_NAMES, game);
 export const tableGameName = (game: TableGame) => TABLE_GAME_NAMES[game];
 
 /** The status a seated player shows. The text spade, not the emoji: it takes the status text's color. */
 export const casinoStatus = (game: TableGame) =>
   `♠ At the casino playing ${tableGameName(game)}`;
+
+const CASINO_STATUSES = new Set(
+  (Object.keys(TABLE_GAME_NAMES) as TableGame[]).map(casinoStatus),
+);
+/** Whether a status is one a seat at any casino table set. */
+export const isCasinoStatus = (status: string | null) =>
+  status !== null && CASINO_STATUSES.has(status);
 
 /** Table chat: quick remarks while playing. What people say is saved for 24 hours. */
 export const TABLE_CHAT_MAX_LENGTH = 200;

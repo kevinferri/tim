@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   BIG_BLIND,
   DEAL_STAGGER_MS,
@@ -40,9 +42,12 @@ import {
   type TableCircle,
   isWide,
   reducedMotion,
+  CasinoGameOff,
+  casinoStandingsQueryKey,
 } from "@/games/casino";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
+import { TEXAS_HOLDEM_GAME_ID } from "../lib/game-id";
 import { TexasHoldemIcon } from "./icon";
 import {
   BettingControls,
@@ -90,16 +95,15 @@ const tableShell = (circle: TableCircle) => ({
   ),
 });
 
-function TableOff({ circle, copy }: { circle: TableCircle; copy: string }) {
+function TableOff({
+  circle,
+  notice,
+}: {
+  circle: TableCircle;
+  notice: ReactNode;
+}) {
   return (
-    <TableShell
-      {...tableShell(circle)}
-      notice={
-        <Alert variant="secondary" className="max-w-sm text-center">
-          <AlertDescription>{copy}</AlertDescription>
-        </Alert>
-      }
-    >
+    <TableShell {...tableShell(circle)} notice={notice}>
       {null}
     </TableShell>
   );
@@ -107,20 +111,32 @@ function TableOff({ circle, copy }: { circle: TableCircle; copy: string }) {
 
 export function TexasHoldemTable({
   enabled,
+  isAdmin,
   ...circle
-}: TableCircle & { enabled: boolean }) {
+}: TableCircle & { enabled: boolean; isAdmin: boolean }) {
+  const router = useRouter();
   return enabled ? (
     <LiveTable {...circle} />
   ) : (
     <TableOff
       circle={circle}
-      copy="Texas Hold ’em isn’t turned on in this circle."
+      notice={
+        <div className="w-full max-w-sm rounded-xl border bg-card">
+          <CasinoGameOff
+            table={{ circleId: circle.circleId, game: TEXAS_HOLDEM_GAME_ID }}
+            icon={<TexasHoldemIcon />}
+            isAdmin={isAdmin}
+            onTurnedOn={() => router.refresh()}
+          />
+        </div>
+      }
     />
   );
 }
 
 function LiveTable(circle: TableCircle) {
   const { circleId } = circle;
+  const queryClient = useQueryClient();
   const { view, status, deadline, notice, mySeat, selfId, sit, stand, act } =
     useTable<HoldemTableView, HoldemTableAction>({
       circleId,
@@ -198,11 +214,29 @@ function LiveTable(circle: TableCircle) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMyTurn]);
 
+  // Up/down standings change once per hand, when it settles.
+  const phase = view?.phase;
+  useEffect(() => {
+    if (phase === "results")
+      queryClient.invalidateQueries({
+        queryKey: casinoStandingsQueryKey({
+          circleId,
+          game: TEXAS_HOLDEM_GAME_ID,
+        }),
+      });
+  }, [phase, circleId, queryClient]);
+
   if (status === "off") {
     return (
       <TableOff
         circle={circle}
-        copy="Texas Hold ’em was turned off in this circle."
+        notice={
+          <Alert variant="secondary" className="max-w-sm text-center">
+            <AlertDescription>
+              Texas Hold ’em was turned off in this circle.
+            </AlertDescription>
+          </Alert>
+        }
       />
     );
   }

@@ -10,26 +10,37 @@ vi.mock("@/lib/prisma/client", () => ({
   },
 }));
 
-vi.mock("./model", () => ({
-  getBlackjackState: vi.fn(),
+vi.mock("@/games/game-room/server", async () => ({
+  requireCircleMember: (
+    await vi.importActual<typeof import("@/games/game-room/server")>(
+      "@/games/game-room/server",
+    )
+  ).requireCircleMember,
   isCircleAdmin: vi.fn(),
-  setBlackjackEnabled: vi.fn(),
+  isGameEnabled: vi.fn(),
+  setGameEnabled: vi.fn(),
 }));
 
-vi.mock("@/games/casino/server", () => ({
+vi.mock("./standings", () => ({
   getUpDownStandings: vi.fn(),
 }));
 
+import {
+  isCircleAdmin,
+  isGameEnabled,
+  setGameEnabled,
+} from "@/games/game-room/server";
 import { getLoggedInUserId } from "@/lib/session";
 import { prismaClient } from "@/lib/prisma/client";
-import { getUpDownStandings } from "@/games/casino/server";
-import { getBlackjackState, isCircleAdmin, setBlackjackEnabled } from "./model";
-import { GET, POST } from "./route";
+import { casinoGameRoute } from "./game-route";
+import { getUpDownStandings } from "./standings";
 
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
+const game = "texas-holdem";
+const { GET, POST } = casinoGameRoute(game);
 const circleId = "circle-1";
 const ctx = { params: Promise.resolve({ circleId }) };
 
@@ -47,7 +58,7 @@ const post = (body: unknown) =>
     ctx,
   );
 
-describe("GET /api/circles/[circleId]/blackjack", () => {
+describe("GET /api/circles/[circleId]/<casino game>", () => {
   it("returns 401 when not logged in", async () => {
     vi.mocked(getLoggedInUserId).mockResolvedValue(undefined);
     const res = await GET(new Request("http://localhost/api"), ctx);
@@ -66,19 +77,18 @@ describe("GET /api/circles/[circleId]/blackjack", () => {
 
   it("returns whether it's on and whether you're the admin", async () => {
     signIn(true);
-    vi.mocked(getBlackjackState).mockResolvedValue({
-      enabled: true,
-      isAdmin: false,
-    });
+    vi.mocked(isGameEnabled).mockResolvedValue(true);
+    vi.mocked(isCircleAdmin).mockResolvedValue(false);
 
     const res = await GET(new Request("http://localhost/api"), ctx);
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ enabled: true, isAdmin: false });
-    expect(getBlackjackState).toHaveBeenCalledWith(circleId, "user-1");
+    expect(isGameEnabled).toHaveBeenCalledWith(circleId, game);
+    expect(isCircleAdmin).toHaveBeenCalledWith(circleId, "user-1");
   });
 
-  it("returns the circle's blackjack standings", async () => {
+  it("returns the game's own standings", async () => {
     signIn(true);
     vi.mocked(getUpDownStandings).mockResolvedValue([]);
 
@@ -89,16 +99,16 @@ describe("GET /api/circles/[circleId]/blackjack", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ standings: [] });
-    expect(getUpDownStandings).toHaveBeenCalledWith(circleId, "blackjack");
+    expect(getUpDownStandings).toHaveBeenCalledWith(circleId, game);
   });
 });
 
-describe("POST /api/circles/[circleId]/blackjack", () => {
+describe("POST /api/circles/[circleId]/<casino game>", () => {
   it("returns 403 for non-members", async () => {
     signIn(false);
     const res = await post({ action: "enable" });
     expect(res.status).toBe(403);
-    expect(setBlackjackEnabled).not.toHaveBeenCalled();
+    expect(setGameEnabled).not.toHaveBeenCalled();
   });
 
   it.each(["enable", "disable"])(
@@ -108,7 +118,7 @@ describe("POST /api/circles/[circleId]/blackjack", () => {
       vi.mocked(isCircleAdmin).mockResolvedValue(false);
       const res = await post({ action });
       expect(res.status).toBe(403);
-      expect(setBlackjackEnabled).not.toHaveBeenCalled();
+      expect(setGameEnabled).not.toHaveBeenCalled();
     },
   );
 
@@ -120,7 +130,7 @@ describe("POST /api/circles/[circleId]/blackjack", () => {
     vi.mocked(isCircleAdmin).mockResolvedValue(true);
     const res = await post({ action });
     expect(res.status).toBe(200);
-    expect(setBlackjackEnabled).toHaveBeenCalledWith(circleId, enabled);
+    expect(setGameEnabled).toHaveBeenCalledWith(circleId, game, enabled);
   });
 
   it("returns 400 for an unknown action", async () => {

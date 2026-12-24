@@ -4,7 +4,10 @@ import { cn } from "@/lib/utils";
 import { OpenAiViewer } from "@/components/topics/open-ai-viewer";
 import { RollResult, sidesFromPrompt } from "@/components/topics/roll-result";
 import { EightBallResult } from "@/components/topics/eight-ball-result";
-import { TableInvite, parseBlackjackTablePath } from "@/games/blackjack";
+import type { TableGame } from "@tim/casino";
+import { BlackjackInvite } from "@/games/blackjack";
+import { parseCasinoTablePath } from "@/games/casino";
+import { TexasHoldemInvite } from "@/games/texas-holdem";
 
 type FrameProps = {
   children: ReactNode;
@@ -54,6 +57,22 @@ function TextResult({ content }: { content: string }) {
   );
 }
 
+const TABLE_INVITES: Record<
+  TableGame,
+  (props: { circleId: string }) => ReactNode
+> = {
+  blackjack: BlackjackInvite,
+  "texas-holdem": TexasHoldemInvite,
+};
+
+// A sit-down message stores its table's path; anything else is the command's text reply.
+function CasinoResult({ content }: { content: string }) {
+  const table = parseCasinoTablePath(content);
+  if (!table) return <TextResult content={content} />;
+  const Invite = TABLE_INVITES[table.game];
+  return <Invite circleId={table.circleId} />;
+}
+
 // For these commands mediaUrl holds the generated result, not a URL.
 const RESULT_RENDERERS: Partial<
   Record<CommandName, (props: ResultProps) => ReactNode>
@@ -70,15 +89,8 @@ const RESULT_RENDERERS: Partial<
     <EightBallResult content={content} createdAt={createdAt} />
   ),
   [CommandName.SamePage]: ({ content }) => <TextResult content={content} />,
-  // A sit-down message stores its table's path; anything else is the command's text reply.
-  [CommandName.Blackjack]: ({ content }) => {
-    const table = parseBlackjackTablePath(content);
-    return table ? (
-      <TableInvite circleId={table.circleId} />
-    ) : (
-      <TextResult content={content} />
-    );
-  },
+  [CommandName.Blackjack]: CasinoResult,
+  [CommandName.Holdem]: CasinoResult,
 };
 
 export function isResultCommand(name?: CommandName) {

@@ -4,7 +4,7 @@ import { getLoggedInUserId } from "@/lib/session";
 import { NotFound } from "@/components/dashboard/not-found";
 import { DEFAULT_TITLE } from "@/lib/constants";
 import { TexasHoldemTable } from "@/games/texas-holdem";
-import { isTexasHoldemEnabled } from "@/games/texas-holdem/server";
+import { getTexasHoldemState } from "@/games/texas-holdem/server";
 
 type Props = {
   params: Promise<{ circleId: string }>;
@@ -17,9 +17,9 @@ const getCircle = cache(async (circleId: string) => {
     circleId,
     select: { id: true, name: true, imageUrl: true },
   });
-  return (
-    circle && { ...circle, enabled: await isTexasHoldemEnabled(circle.id) }
-  );
+  return circle && userId
+    ? { ...circle, ...(await getTexasHoldemState(circle.id, userId)) }
+    : null;
 });
 
 export async function generateMetadata({ params }: Props) {
@@ -38,6 +38,9 @@ export default async function TexasHoldemPage({ params }: Props) {
       circleName={circle.name}
       circleImageUrl={circle.imageUrl}
       enabled={circle.enabled}
+      isAdmin={circle.isAdmin}
+      // Remounts on turning it on, so the table watches afresh.
+      key={String(circle.enabled)}
     />
   ) : (
     <div className="flex h-dvh w-full">

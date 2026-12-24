@@ -57,6 +57,8 @@ import {
   type Size,
   type TableCircle,
   TurnGlow,
+  CasinoGameOff,
+  casinoStandingsQueryKey,
 } from "@/games/casino";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
@@ -64,8 +66,7 @@ import { PRESS } from "@/lib/press";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { BlackjackIcon } from "./icon";
-import { blackjackStandingsQueryKey } from "./api";
-import { BlackjackOff } from "./blackjack-panel";
+import { BLACKJACK_GAME_ID } from "../lib/game-id";
 import { DealerBlackjackBadge, Hand, ScoredCards } from "./hand";
 import { useActionBubbles } from "./action-bubbles";
 import { useHeldTurn } from "./held-turn";
@@ -217,8 +218,9 @@ export function BlackjackTable({
         {...tableShell(props, null)}
         notice={
           <div className="w-full max-w-sm rounded-xl border bg-card">
-            <BlackjackOff
-              circleId={props.circleId}
+            <CasinoGameOff
+              table={{ circleId: props.circleId, game: BLACKJACK_GAME_ID }}
+              icon={<BlackjackIcon />}
               isAdmin={isAdmin}
               onTurnedOn={() => router.refresh()}
             />
@@ -354,7 +356,10 @@ function LiveTable(props: TableCircle) {
   useEffect(() => {
     if (phase === "results")
       queryClient.invalidateQueries({
-        queryKey: blackjackStandingsQueryKey(circleId),
+        queryKey: casinoStandingsQueryKey({
+          circleId,
+          game: BLACKJACK_GAME_ID,
+        }),
       });
   }, [phase, circleId, queryClient]);
 

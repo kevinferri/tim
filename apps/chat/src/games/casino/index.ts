@@ -1,4 +1,4 @@
-// Shared casino table pieces (game-agnostic); blackjack now, poker later.
+// Shared casino table pieces (game-agnostic), used by blackjack and hold 'em.
 // First: blackjack, loaded through this entry, reads it at module load.
 export { CHIP_MS } from "./chip-timing";
 export { MAX_SHOWN, STACK_STEP } from "./chip-geometry";
@@ -12,9 +12,12 @@ export { StatusLine } from "./components/status-line";
 export { TALLY_MAX_MS, YourResult, useCountUp } from "./components/your-result";
 export { NetAmount } from "./components/net-amount";
 export { UpDown, formatUpDown } from "./components/up-down";
-export { UpDownStandings } from "./components/up-down-standings";
-export { EmptyState } from "./components/empty-state";
-export type { UpDownRow } from "./server/standings";
+export { CasinoGameOff, CasinoGamePanel } from "./components/game-panel";
+export { TableInvite } from "./components/table-invite";
+export { casinoStandingsQueryKey } from "./api";
+export { CasinoTitleSuffix } from "./components/title-suffix";
+export { runCasinoCommand } from "./view-store";
+export { parseCasinoTablePath } from "./table-link";
 export {
   BetSpot,
   CHIP_COLORS,
