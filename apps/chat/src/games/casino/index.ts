@@ -12,6 +12,9 @@ export { StatusLine } from "./components/status-line";
 export { TALLY_MAX_MS, YourResult, useCountUp } from "./components/your-result";
 export { NetAmount } from "./components/net-amount";
 export { UpDown, formatUpDown } from "./components/up-down";
+export { UpDownStandings } from "./components/up-down-standings";
+export { EmptyState } from "./components/empty-state";
+export type { UpDownRow } from "./server/standings";
 export {
   BetSpot,
   CHIP_COLORS,

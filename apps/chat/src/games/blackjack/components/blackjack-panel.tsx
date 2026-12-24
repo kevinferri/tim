@@ -3,15 +3,13 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChartIcon } from "@radix-ui/react-icons";
-import { useSelf } from "@/components/auth/self-provider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { getInitials } from "@/components/ui/user-avatar";
 import { cn } from "@/lib/utils";
-import { UpDown, chipText, useTableSeats } from "@/games/casino";
+import { EmptyState, UpDownStandings, useTableSeats } from "@/games/casino";
 import { BLACKJACK_GAME_ID } from "../lib/game-id";
 import { blackjackTablePath } from "../lib/table-link";
 import { useGameRoomStore } from "@/games/game-room";
@@ -21,9 +19,7 @@ import {
   fetchBlackjack,
   fetchStandings,
   setBlackjackEnabled,
-  type UpDownStanding,
 } from "./api";
-import { EmptyState } from "./empty-state";
 import { BlackjackIcon } from "./icon";
 import type { BlackjackView } from "./view-store";
 
@@ -113,7 +109,7 @@ export function BlackjackPanel({
       <ScrollArea className="flex-1">
         <div className="flex flex-col gap-4 p-4">
           {activeView === "play" && <PlayView circleId={circleId} />}
-          {activeView === "standings" && <StandingsView circleId={circleId} />}
+          {activeView === "standings" && <Standings circleId={circleId} />}
           {activeView === "settings" && (
             <SettingsView
               circleId={circleId}
@@ -169,11 +165,12 @@ export function BlackjackOff({
   );
 }
 
-function useStandings(circleId: string) {
-  return useQuery({
+function Standings({ circleId }: { circleId: string }) {
+  const { data, isLoading } = useQuery({
     queryKey: blackjackStandingsQueryKey(circleId),
     queryFn: () => fetchStandings(circleId),
   });
+  return <UpDownStandings rows={data ?? []} isLoading={isLoading} />;
 }
 
 function PlayView({ circleId }: { circleId: string }) {
@@ -256,91 +253,6 @@ function AtTheTable({ circleId }: { circleId: string }) {
       <div className="text-xs text-muted-foreground">
         {playingSentence(occupants.map((o) => o.displayName))}
       </div>
-    </div>
-  );
-}
-
-const playedLabel = ({ handsPlayed: n, wagered }: UpDownStanding) =>
-  `${n.toLocaleString()} ${n === 1 ? "hand" : "hands"} · ${chipText(wagered)} wagered`;
-
-function StandingsView({ circleId }: { circleId: string }) {
-  const self = useSelf();
-  const { data, isLoading } = useStandings(circleId);
-
-  if (isLoading) {
-    return (
-      <div className="flex justify-center py-8">
-        <Spinner />
-      </div>
-    );
-  }
-
-  const rows = data ?? [];
-  if (rows.length === 0) {
-    return (
-      <EmptyState
-        icon={<BarChartIcon />}
-        title="No standings yet"
-        description="Play a hand to get on the board."
-      />
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        <span>All time</span>
-        <span>Up/Down</span>
-      </div>
-      {rows.map((row, index) => (
-        <StandingRow
-          key={row.user.id}
-          row={row}
-          rank={index + 1}
-          mine={row.user.id === self.id}
-        />
-      ))}
-    </div>
-  );
-}
-
-function StandingRow({
-  row,
-  rank,
-  mine,
-}: {
-  row: UpDownStanding;
-  rank: number;
-  mine: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm",
-        mine && "border-foreground/20 bg-accent/50",
-      )}
-    >
-      <span className="w-4 shrink-0 text-xs tabular-nums text-muted-foreground">
-        {rank}
-      </span>
-      <Avatar className="size-6">
-        <AvatarImage src={row.user.imageUrl ?? undefined} alt="" />
-        <AvatarFallback className="text-[10px]">
-          {getInitials(row.user.displayName)}
-        </AvatarFallback>
-      </Avatar>
-      <div className="min-w-0 flex-1">
-        <div className="truncate font-medium">
-          {row.user.displayName}
-          {mine && (
-            <span className="font-normal text-muted-foreground"> (you)</span>
-          )}
-        </div>
-        <div className="text-xs text-muted-foreground tabular-nums">
-          {playedLabel(row)}
-        </div>
-      </div>
-      <UpDown net={row.net} className="shrink-0 font-medium" />
     </div>
   );
 }
