@@ -1,39 +1,48 @@
+import { TableGame } from "@tim/casino";
 import {
-  CircleStanding,
   HandRecord,
-  loadCircleStanding,
+  PlayerStanding,
+  loadStanding,
   recordHand,
 } from "../db/casino-stats";
 
-export type { CircleStanding, HandRecord };
+export type { HandRecord, PlayerStanding };
 
-/** Where each player's all-time up/down lives; written only when a round settles. */
+/** Where each player's all-time up/down in each game lives; written only when a round settles. */
 export interface NetStore {
-  load(circleId: string, userId: string): Promise<CircleStanding>;
+  load(
+    circleId: string,
+    userId: string,
+    game: TableGame,
+  ): Promise<PlayerStanding>;
   record(hand: HandRecord): Promise<void>;
 }
 
 export const dbNetStore: NetStore = {
-  load: loadCircleStanding,
+  load: loadStanding,
   record: recordHand,
 };
 
 /** For unit tests. */
 export class InMemoryNetStore implements NetStore {
-  private standings = new Map<string, { net: number; playedAt: number }>();
+  private nets = new Map<string, number>();
+  private playedAt = new Map<string, number>();
 
-  async load(circleId: string, userId: string): Promise<CircleStanding> {
-    const standing = this.standings.get(`${circleId}:${userId}`);
-    if (!standing) return { net: 0, msSinceLastHand: null };
+  async load(
+    circleId: string,
+    userId: string,
+    game: TableGame,
+  ): Promise<PlayerStanding> {
+    const playedAt = this.playedAt.get(`${circleId}:${userId}`);
     return {
-      net: standing.net,
-      msSinceLastHand: Date.now() - standing.playedAt,
+      net: this.nets.get(`${circleId}:${userId}:${game}`) ?? 0,
+      msSinceLastHand: playedAt === undefined ? null : Date.now() - playedAt,
     };
   }
 
-  async record({ circleId, userId, net }: HandRecord) {
-    const key = `${circleId}:${userId}`;
-    const previous = this.standings.get(key)?.net ?? 0;
-    this.standings.set(key, { net: previous + net, playedAt: Date.now() });
+  async record({ circleId, userId, game, net }: HandRecord) {
+    const key = `${circleId}:${userId}:${game}`;
+    this.nets.set(key, (this.nets.get(key) ?? 0) + net);
+    this.playedAt.set(`${circleId}:${userId}`, Date.now());
   }
 }

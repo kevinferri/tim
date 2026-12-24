@@ -2,22 +2,26 @@ import { CasinoPlayerStats } from "@tim/db-types";
 import { TableGame } from "@tim/casino";
 import { pgClient } from "./client";
 
-export type CircleStanding = {
-  /** All-time up/down, summed across casino games; 0 before a first hand. */
+export type PlayerStanding = {
+  /** All-time up/down in this game; 0 before a first hand. */
   net: number;
-  /** How long ago their last hand in the circle settled; null before a first hand. */
+  /** How long ago their last hand in the circle settled, in any game; null before a first hand. */
   msSinceLastHand: number | null;
 };
 
-export async function loadCircleStanding(
+export async function loadStanding(
   circleId: string,
   userId: string,
-): Promise<CircleStanding> {
+  game: TableGame,
+): Promise<PlayerStanding> {
   // updatedAt is DB wall time without a zone, so its age is measured against the DB clock, not Node's.
   const row = await pgClient<CasinoPlayerStats>("casino_player_stats")
     .where({ circleId, userId })
     .select(
-      pgClient.raw(`coalesce(sum("net"), 0) as "net"`),
+      pgClient.raw(
+        `coalesce(sum("net") filter (where "game" = ?), 0) as "net"`,
+        [game],
+      ),
       pgClient.raw(
         `extract(epoch from localtimestamp - max("updatedAt")) * 1000 as "msSinceLastHand"`,
       ),

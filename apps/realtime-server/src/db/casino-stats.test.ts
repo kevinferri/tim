@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { pgClient, resetDb } from "../test/db";
-import { loadCircleStanding, recordHand } from "./casino-stats";
+import { loadStanding, recordHand } from "./casino-stats";
 
 beforeEach(resetDb);
 
@@ -32,10 +32,10 @@ async function setup() {
 const statsRow = (circleId: string, userId: string, game: string) =>
   pgClient("casino_player_stats").where({ circleId, userId, game }).first();
 
-describe("loadCircleStanding", () => {
+describe("loadStanding", () => {
   it("is 0 and never played before a first hand", async () => {
     const { userId, circleId } = await setup();
-    expect(await loadCircleStanding(circleId, userId)).toEqual({
+    expect(await loadStanding(circleId, userId, "blackjack")).toEqual({
       net: 0,
       msSinceLastHand: null,
     });
@@ -56,7 +56,11 @@ describe("loadCircleStanding", () => {
         updatedAt: ago("0 seconds"),
       },
     ]);
-    const { msSinceLastHand } = await loadCircleStanding(circleId, userId);
+    const { msSinceLastHand } = await loadStanding(
+      circleId,
+      userId,
+      "blackjack",
+    );
     expect(msSinceLastHand).toBeGreaterThanOrEqual(60_000);
     expect(msSinceLastHand).toBeLessThan(70_000);
   });
@@ -70,12 +74,16 @@ describe("loadCircleStanding", () => {
       net: 10,
       wagered: 10,
     });
-    const { msSinceLastHand } = await loadCircleStanding(circleId, userId);
+    const { msSinceLastHand } = await loadStanding(
+      circleId,
+      userId,
+      "blackjack",
+    );
     expect(msSinceLastHand).toBeGreaterThanOrEqual(0);
     expect(msSinceLastHand).toBeLessThan(5_000);
   });
 
-  it("sums every game in the circle, and only that circle", async () => {
+  it("keeps each game's up/down apart, and only counts that circle", async () => {
     const { userId, circleId } = await setup();
     const otherCircleId = await createCircle(userId);
     await pgClient("casino_player_stats").insert([
@@ -83,7 +91,18 @@ describe("loadCircleStanding", () => {
       { circleId, userId, game: "texas-holdem", net: -500 },
       { circleId: otherCircleId, userId, game: "blackjack", net: 9_000 },
     ]);
-    expect((await loadCircleStanding(circleId, userId)).net).toBe(-200);
+    expect((await loadStanding(circleId, userId, "blackjack")).net).toBe(300);
+    expect((await loadStanding(circleId, userId, "texas-holdem")).net).toBe(
+      -500,
+    );
+  });
+
+  it("is even in a game they haven't played, however they've done in another", async () => {
+    const { userId, circleId } = await setup();
+    await pgClient("casino_player_stats").insert([
+      { circleId, userId, game: "blackjack", net: 300 },
+    ]);
+    expect((await loadStanding(circleId, userId, "texas-holdem")).net).toBe(0);
   });
 });
 
@@ -100,7 +119,7 @@ describe("recordHand", () => {
       wagered: 450,
       handsPlayed: 3,
     });
-    expect((await loadCircleStanding(circleId, userId)).net).toBe(-200);
+    expect((await loadStanding(circleId, userId, "blackjack")).net).toBe(-200);
   });
 
   it("never loses an update when hands settle at the same time", async () => {

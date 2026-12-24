@@ -25,7 +25,7 @@ export type BlackjackHandView = {
 export type BlackjackSeatView = {
   seat: number;
   occupant: SeatOccupant;
-  /** All-time up/down in this circle, across casino games. */
+  /** All-time up/down in this game, in this circle. */
   net: number;
   bet: number | null;
   inRound: boolean;

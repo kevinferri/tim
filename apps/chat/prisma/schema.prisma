@@ -291,7 +291,7 @@ model CircleGame {
   @@map(name: "circle_games")
 }
 
-// All-time up/down per player; the UI shows `net` summed across games for the circle.
+// All-time up/down per player and game; each game shows only its own `net`.
 model CasinoPlayerStats {
   circleId    String
   userId      String

@@ -351,7 +351,6 @@ export class BlackjackTable extends Table<
     for (const result of roundResults(round)) {
       const seat = this.seats[result.seat]!;
       seat.net += result.net;
-      this.deps.onNet(result.userId, result.net);
       seat.lastNet = result.net;
       this.deps.trackSettle(
         result.userId,
