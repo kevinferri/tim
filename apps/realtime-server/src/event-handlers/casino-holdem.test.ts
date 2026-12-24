@@ -461,48 +461,32 @@ describe("leaving", () => {
 });
 
 describe("up/down across tables", () => {
-  it("a hand settled at one table updates the player's up/down at another", async () => {
-    const { connect, registry } = setup();
-    const [a, b] = await seat(connect, [0, 1]);
-    const blackjack = { circleId: "c1", game: "blackjack" } as const;
+  const blackjack = { circleId: "c1", game: "blackjack" } as const;
+
+  it("sitting down shows only this game's up/down", async () => {
+    const netStore = new InMemoryNetStore();
+    const hand = { circleId: "c1", userId: "a", wagered: 300 };
+    await netStore.record({ ...hand, game: "blackjack", net: 300 });
+    const { connect } = setup(netStore);
+    const [a] = await seat(connect, [0]);
+    expect(state(a).seats[0]).toMatchObject({ net: 0 });
+
+    const aBlackjack = connect("a");
+    await aBlackjack.trigger(SocketEvent.TableWatch, blackjack);
+    await aBlackjack.trigger(SocketEvent.TableSit, { ...blackjack, seat: 4 });
+    expect(state(aBlackjack).seats[4]).toMatchObject({ net: 300 });
+  });
+
+  it("a hand settled at one table leaves the player's up/down at another alone", async () => {
+    const { connect } = setup();
+    const [a] = await seat(connect, [0, 1]);
     const aBlackjack = connect("a");
     await aBlackjack.trigger(SocketEvent.TableWatch, blackjack);
     await aBlackjack.trigger(SocketEvent.TableSit, { ...blackjack, seat: 4 });
     await tick(HOLDEM_DEAL_MS);
     await act(a, { type: "fold" }); // a loses the small blind
     expect(state(a).seats[0]).toMatchObject({ net: -1 });
-    expect(state(aBlackjack).seats[4]).toMatchObject({ net: -1 });
-    expect(registry.tableCount()).toBe(2);
-    void b;
-  });
-
-  it("a hand that settles while the player sits down elsewhere is in their new seat's up/down", async () => {
-    const netStore = new InMemoryNetStore();
-    const { connect } = setup(netStore);
-    const [a] = await seat(connect, [0, 1]);
-    await tick(HOLDEM_DEAL_MS);
-
-    // The blackjack sit's read starts before the hand settles and returns what it saw then.
-    const load = netStore.load.bind(netStore);
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    vi.spyOn(netStore, "load").mockImplementationOnce(async (...args) => {
-      const stale = await load(...args);
-      await gate;
-      return stale;
-    });
-    const blackjack = { circleId: "c1", game: "blackjack" } as const;
-    const aBlackjack = connect("a");
-    await aBlackjack.trigger(SocketEvent.TableWatch, blackjack);
-    const sitting = aBlackjack.trigger(SocketEvent.TableSit, {
-      ...blackjack,
-      seat: 4,
-    });
-    await tick(0);
-    await act(a, { type: "fold" }); // a loses the small blind mid-read
-    release();
-    await sitting;
-    expect(state(aBlackjack).seats[4]).toMatchObject({ net: -1 });
+    expect(state(aBlackjack).seats[4]).toMatchObject({ net: 0 });
   });
 });
 

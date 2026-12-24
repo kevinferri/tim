@@ -1,7 +1,7 @@
 import { randomInt } from "crypto";
 import { Rng, TableGame } from "@tim/casino";
 import { AnyTable, tableKind } from "./games";
-import { CircleStanding, NetStore, dbNetStore } from "./net-store";
+import { NetStore, PlayerStanding, dbNetStore } from "./net-store";
 import { ChatStore, TableChatLog, dbChatStore } from "./chat-store";
 import { TablePresence, createTablePresence, noopPresence } from "./presence";
 
@@ -21,8 +21,6 @@ export class CasinoRegistry {
   private tables = new Map<string, AnyTable>();
   private pendingWrites = new Set<Promise<void>>();
   private pendingByUser = new Map<string, Set<Promise<void>>>();
-  // Per circle and user, how many hands have settled; a sit's load compares it before and after.
-  private settledHands = new Map<string, number>();
   // Per table key, the last chat write; here so a recreated table's loads still wait for it.
   private chatWrites = new Map<string, Promise<void>>();
   closing = false;
@@ -46,15 +44,6 @@ export class CasinoRegistry {
       rng: this.deps.rng,
       trackSettle: (userId, write) => this.track(circleId, userId, write),
       onStand: (userId) => void this.presence.stood({ circleId, game, userId }),
-      onNet: (userId, delta) => {
-        const key = `${circleId}:${userId}`;
-        this.settledHands.set(key, (this.settledHands.get(key) ?? 0) + 1);
-        for (const other of this.tables.values()) {
-          if (other !== table && other.circleId === circleId) {
-            other.adjustNet(userId, delta);
-          }
-        }
-      },
       onIdle: () => {
         if (this.get(circleId, game) !== table) return;
         table.dispose();
@@ -103,20 +92,14 @@ export class CasinoRegistry {
     });
   }
 
-  /** The user's up/down for a sit. Read again if a hand settled for them during the read: no seat of theirs here caught it yet. */
+  /** The user's up/down in this game for a sit, once their writes in flight have landed. */
   async loadStanding(
     circleId: string,
     userId: string,
-  ): Promise<CircleStanding> {
-    const key = `${circleId}:${userId}`;
-    for (let attempt = 1; ; attempt++) {
-      const before = this.settledHands.get(key) ?? 0;
-      await this.writesSettled(circleId, userId);
-      const standing = await this.deps.netStore.load(circleId, userId);
-      if ((this.settledHands.get(key) ?? 0) === before || attempt >= 3) {
-        return standing;
-      }
-    }
+    game: TableGame,
+  ): Promise<PlayerStanding> {
+    await this.writesSettled(circleId, userId);
+    return this.deps.netStore.load(circleId, userId, game);
   }
 
   /** Resolves once this user's up/down writes in flight have landed, so a load sees them. */

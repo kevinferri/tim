@@ -19,7 +19,7 @@ import { NetStore } from "./net-store";
 
 export type BaseSeat = {
   occupant: SeatOccupant;
-  /** All-time up/down in this circle, loaded at sit and kept current at settle. */
+  /** All-time up/down in this game and circle, loaded at sit and kept current at settle. */
   net: number;
   /** Stood up mid-round; freed once the round ends. */
   leaving: boolean;
@@ -34,8 +34,6 @@ export type TableDeps = {
   trackSettle: (userId: string, write: Promise<void>) => void;
   onIdle: () => void;
   onStand?: (userId: string) => void;
-  /** A hand changed this user's up/down; other tables they sit at in the circle show it too. */
-  onNet: (userId: string, delta: number) => void;
 };
 
 type Watcher = {
@@ -204,14 +202,6 @@ export abstract class Table<Seat extends BaseSeat, View, Action> {
       if (i >= 0 && i < this.seats.length && this.seats[i] === null) return i;
     }
     return null;
-  }
-
-  /** Another table in the circle settled a hand for this user, so their up/down here moves too. */
-  adjustNet(userId: string, delta: number) {
-    const index = this.seatIndexOf(userId);
-    if (index === null || this.closed) return;
-    this.seats[index]!.net += delta;
-    this.broadcast();
   }
 
   isSeatFree(seat: number) {

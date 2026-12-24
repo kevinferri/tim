@@ -7,7 +7,7 @@ import {
 } from "@tim/casino";
 import { isUserInCircle } from "../db/circles";
 import { isGameEnabled } from "../db/circle-games";
-import { CircleStanding } from "../casino/net-store";
+import { PlayerStanding } from "../casino/net-store";
 import { CasinoRegistry, casinoRegistry } from "../casino/registry";
 import { isPlayableGame, tableKind } from "../casino/games";
 import { AppSocket } from "../lib/socket";
@@ -151,9 +151,9 @@ export function registerCasinoHandlers(
         "game_off",
       );
     }
-    let standing: CircleStanding;
+    let standing: PlayerStanding;
     try {
-      standing = await registry.loadStanding(ref.circleId, id);
+      standing = await registry.loadStanding(ref.circleId, id, ref.game);
     } catch (err) {
       console.error("casino: up/down load failed", err);
       return emitError(socket, ref, "Couldn't load your up/down. Try again.");

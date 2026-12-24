@@ -92,7 +92,7 @@ export type HoldemTablePhase = "waiting" | "playing" | "results";
 export type HoldemSeatView = {
   seat: number;
   occupant: SeatOccupant;
-  /** All-time up/down in this circle, across casino games. */
+  /** All-time up/down in this game, in this circle. */
   net: number;
   leaving: boolean;
   /** Dealt into the hand in progress. */

@@ -324,7 +324,6 @@ export class HoldemTable extends Table<
     for (const result of holdemResults(this.hand!)) {
       const seat = this.seats[result.seat];
       if (seat) seat.net += result.net;
-      this.deps.onNet(result.userId, result.net);
       this.deps.trackSettle(
         result.userId,
         this.record(result.userId, result.net, result.putIn).catch((err) =>
