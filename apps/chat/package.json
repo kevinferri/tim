@@ -20,7 +20,8 @@
     "db:migrate": "pnpm db:up && npx dotenv -e .env.local -- prisma migrate dev",
     "db:deploy": "npx prisma migrate deploy",
     "db:seed": "pnpm db:up && npx dotenv -e .env.local -- prisma db seed",
-    "backfill:commands": "tsx scripts/backfill-message-commands.ts"
+    "backfill:commands": "tsx scripts/backfill-message-commands.ts",
+    "casino:reset": "tsx scripts/reset-casino-scores.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
