@@ -26,6 +26,7 @@ export const COMMAND_ALIASES: Record<string, CommandName> = {
   wordsmith: CommandName.Wordsmith,
   blackjack: CommandName.Blackjack,
   holdem: CommandName.Holdem,
+  poker: CommandName.Holdem,
 };
 
 export type ParsedCommand = {
