@@ -250,6 +250,9 @@ importers:
       '@tim/crypto':
         specifier: workspace:*
         version: link:../../packages/crypto
+      '@tim/game-events':
+        specifier: workspace:*
+        version: link:../../packages/game-events
       '@tim/news':
         specifier: workspace:*
         version: link:../../packages/news
@@ -422,6 +425,9 @@ importers:
       '@tim/db-types':
         specifier: workspace:*
         version: link:../../packages/db-types
+      '@tim/game-events':
+        specifier: workspace:*
+        version: link:../../packages/game-events
       '@tim/news':
         specifier: workspace:*
         version: link:../../packages/news
@@ -516,6 +522,16 @@ importers:
       '@prisma/client':
         specifier: ^5.10.2
         version: 5.22.0(prisma@5.22.0)
+    devDependencies:
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
+  packages/game-events:
+    dependencies:
+      '@tim/casino':
+        specifier: workspace:*
+        version: link:../casino
     devDependencies:
       typescript:
         specifier: ^5

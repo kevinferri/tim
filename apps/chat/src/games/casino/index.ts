@@ -17,7 +17,6 @@ export { TableInvite } from "./components/table-invite";
 export { casinoStandingsQueryKey } from "./api";
 export { CasinoTitleSuffix } from "./components/title-suffix";
 export { runCasinoCommand } from "./view-store";
-export { parseCasinoTablePath } from "./table-link";
 export {
   BetSpot,
   CHIP_COLORS,

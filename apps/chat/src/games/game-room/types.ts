@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { CommandName } from "@tim/commands";
+import type { GameEvent } from "@tim/game-events";
 
 /** "play" = something to do now; "results" = something new to see. */
 export type GameBadge = "play" | "results" | null;
@@ -28,6 +29,8 @@ export type GameDefinition = {
   fetchBadge?: (circleId: string) => Promise<GameBadge>;
   /** When the badge may change on its own (e.g. a new day), so open tabs refetch it then. */
   nextBadgeChangeAt?: () => Date;
+  /** Draws a message this game posted to a topic. Build it on the shared EventCard. */
+  EventCard?: ComponentType<{ event: GameEvent }>;
   /** A slash command handled in the browser. `run` returns false to send it as a normal message instead. */
   command?: {
     name: CommandName;

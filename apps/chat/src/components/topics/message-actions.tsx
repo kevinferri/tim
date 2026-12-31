@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/tooltip";
 import { DeleteMessageModal } from "@/components/topics/delete-message-modal";
 import { isGiphy } from "@/components/topics/message-utils";
-import { CommandName } from "@tim/commands";
+import { CommandName, toCommandName } from "@tim/commands";
 import {
   Pencil1Icon,
   StarFilledIcon,
@@ -20,8 +20,8 @@ import { ReplyIcon } from "@/components/icons/reply-icon";
 
 type Props = {
   messageId: string;
-  command?: CommandName;
-  mediaUrl: string;
+  canShuffle: boolean;
+  canEdit: boolean;
   onEditMessage?: () => void;
   onShuffleGif?: () => void;
   onReply?: () => void;
@@ -35,22 +35,21 @@ type Props = {
 
 const DELAY_DURATION = 100;
 
-// Commands can't be edited; a random gif can be reshuffled instead.
-export function getOwnMessageActions(
-  command: CommandName | undefined,
-  mediaUrl?: string | null,
-) {
+// Commands and game events can't be edited; a random gif can be reshuffled instead.
+export function getOwnMessageActions(message: {
+  command?: string | null;
+  mediaUrl?: string | null;
+  gameEvent?: unknown;
+}) {
+  const command = toCommandName(message.command);
   const isRandomGif =
-    isGiphy(mediaUrl ?? undefined) && command === CommandName.Giphy;
-  return { canShuffle: isRandomGif, canEdit: !command };
+    isGiphy(message.mediaUrl ?? undefined) && command === CommandName.Giphy;
+  return { canShuffle: isRandomGif, canEdit: !command && !message.gameEvent };
 }
 
 export function MessageActions(props: Props) {
   const { topicId } = useTopicMetaContext();
-  const { canShuffle: isRandomGif, canEdit: showEdit } = getOwnMessageActions(
-    props.command,
-    props.mediaUrl,
-  );
+  const { canShuffle: isRandomGif, canEdit: showEdit } = props;
 
   return (
     <div

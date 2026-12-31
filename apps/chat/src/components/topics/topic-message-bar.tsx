@@ -433,6 +433,7 @@ export function TopicMessageBar() {
               text={replyingTo.text}
               mediaUrl={replyingTo.mediaUrl}
               command={replyingTo.command}
+              gameEvent={replyingTo.gameEvent}
               onCancel={() => setReplyingTo(undefined)}
               className="flex-1"
             />

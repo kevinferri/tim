@@ -1,6 +1,7 @@
 import { v4 } from "uuid";
 import { Message } from "@tim/db-types";
 import { parseCommand } from "@tim/commands";
+import { GameEvent } from "@tim/game-events";
 import { encrypt } from "../lib/encryption";
 import { pgClient } from "./client";
 
@@ -10,10 +11,11 @@ type WriteMessageArgs = Pick<
 > &
   // Partial, not a bare Pick: the schema has these nullable, but callers omit
   // them entirely for a non-reply.
-  Partial<Pick<Message, "replyToId" | "threadRootId" | "command">> & {
+  Partial<Pick<Message, "replyToId" | "threadRootId">> & {
     // The parent's createdAt, supplied by the caller (which has already fetched
     // the row via getMessageForReplyPreview) so we don't re-read it here.
     replyToCreatedAt?: Date | string | null;
+    gameEvent?: GameEvent;
   };
 
 type DeleteMessageArgs = Pick<Message, "userId"> & { messageId: string };
@@ -31,7 +33,7 @@ export async function writeMessage({
   replyToId,
   threadRootId,
   replyToCreatedAt,
-  command,
+  gameEvent,
 }: WriteMessageArgs) {
   const id = v4();
   let createdAt = new Date();
@@ -47,8 +49,8 @@ export async function writeMessage({
       id,
       text: encrypt(text, id),
       // Set only here, not in editMessage: it records the command that actually ran.
-      // Server-written messages may set it directly, to render as that command's result.
-      command: command ?? parseCommand(text ?? "")?.name ?? null,
+      command: parseCommand(text ?? "")?.name ?? null,
+      gameEvent,
       mediaUrl,
       userId,
       topicId,
@@ -62,6 +64,7 @@ export async function writeMessage({
       "topicId",
       "mediaUrl",
       "command",
+      "gameEvent",
       "replyToId",
       "threadRootId",
       "createdAt",
@@ -76,6 +79,7 @@ type ReplyPreviewRow = Pick<
   | "text"
   | "mediaUrl"
   | "command"
+  | "gameEvent"
   | "userId"
   | "threadRootId"
   | "createdAt"
@@ -97,6 +101,7 @@ export async function getMessageForReplyPreview({
       "messages.text",
       "messages.mediaUrl",
       "messages.command",
+      "messages.gameEvent",
       "messages.userId",
       "messages.threadRootId",
       "messages.createdAt",
@@ -117,7 +122,7 @@ export async function getMessageForUser({
   userId: string;
 }) {
   return await pgClient<Message>("messages")
-    .select("id", "text", "command")
+    .select("id", "text", "command", "gameEvent")
     .where("id", messageId)
     .where("userId", userId)
     .first();
@@ -150,6 +155,7 @@ export async function getMessageHistoryForTopic({
     text: string;
     mediaUrl: string;
     command: string | null;
+    gameEvent: unknown;
     name: string;
     displayName: string;
   }[] = await pgClient("messages")
@@ -158,6 +164,7 @@ export async function getMessageHistoryForTopic({
       "messages.text",
       "messages.mediaUrl",
       "messages.command",
+      "messages.gameEvent",
       "users.name",
       "users.displayName",
     )

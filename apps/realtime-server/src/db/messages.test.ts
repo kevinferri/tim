@@ -264,7 +264,12 @@ describe("getMessageForUser", () => {
 
     await expect(
       getMessageForUser({ messageId: message.id, userId }),
-    ).resolves.toEqual({ id: message.id, text: message.text, command: null });
+    ).resolves.toEqual({
+      id: message.id,
+      text: message.text,
+      command: null,
+      gameEvent: null,
+    });
   });
 
   it("returns undefined for a message owned by a different user", async () => {

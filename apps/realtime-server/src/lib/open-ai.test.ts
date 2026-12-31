@@ -92,6 +92,34 @@ describe("getChatGpt", () => {
     });
   });
 
+  it("describes a game event, whose message has no text", async () => {
+    vi.mocked(getMessageHistoryForTopic).mockResolvedValue([
+      {
+        id: "m1",
+        text: encrypt("", "m1"),
+        mediaUrl: null,
+        command: null,
+        gameEvent: { type: "sat", game: "blackjack", circleId: "circle-1" },
+        name: "Alice Smith",
+        displayName: "Alice",
+      },
+    ] as any);
+    mockOpenAiResponse("reply");
+
+    await getChatGpt({
+      query: "what's new",
+      userId: "u1",
+      topicId: "topic-1",
+      circleId: "circle-1",
+      activeUsers,
+    });
+
+    expect(lastRequestMessages()).toContainEqual({
+      role: "user",
+      content: "Alice sat at the blackjack table",
+    });
+  });
+
   it("carries speaker names into the transcript for a summary request", async () => {
     vi.mocked(getMessageHistoryForTopic).mockResolvedValue([
       {

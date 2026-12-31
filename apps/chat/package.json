@@ -52,6 +52,7 @@
     "@tim/casino": "workspace:*",
     "@tim/commands": "workspace:*",
     "@tim/crypto": "workspace:*",
+    "@tim/game-events": "workspace:*",
     "@tim/news": "workspace:*",
     "@tim/socket-types": "workspace:*",
     "@tim/user-display": "workspace:*",

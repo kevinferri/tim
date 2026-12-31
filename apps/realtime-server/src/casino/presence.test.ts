@@ -5,7 +5,7 @@ import { pgClient, resetDb } from "../test/db";
 import { createMockServer, createMockSocket } from "../test/socket-mocks";
 import { decrypt } from "../lib/encryption";
 import { writeMessage } from "../db/messages";
-import { SESSION_GAP_MS, createTablePresence, tablePath } from "./presence";
+import { SESSION_GAP_MS, createTablePresence } from "./presence";
 
 // A pass-through spy, so a test can make one write fail.
 vi.mock("../db/messages", async (importOriginal) => {
@@ -100,9 +100,13 @@ describe("sit announcement", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].userId).toBe(userId);
     const text = "";
-    const mediaUrl = tablePath(circleId, "blackjack");
+    const gameEvent = { type: "sat", game: "blackjack", circleId };
     expect(decrypt(rows[0].text, rows[0].id)).toBe(text);
-    expect(rows[0]).toMatchObject({ mediaUrl, command: "blackjack" });
+    expect(rows[0]).toMatchObject({
+      gameEvent,
+      mediaUrl: null,
+      command: null,
+    });
     expect(server.to).toHaveBeenCalledWith(`circle::${circleId}`);
     expect(emitted(server, SocketEvent.SendMessage)).toEqual([
       expect.objectContaining({
@@ -110,8 +114,7 @@ describe("sit announcement", () => {
         circleId,
         topicId,
         text,
-        mediaUrl,
-        command: "blackjack",
+        gameEvent,
       }),
     ]);
   });
@@ -133,8 +136,7 @@ describe("sit announcement", () => {
     const rows = await pgClient("messages").where({ topicId });
     expect(rows).toEqual([
       expect.objectContaining({
-        mediaUrl: `/circles/${circleId}/casino/texas-holdem`,
-        command: "holdem",
+        gameEvent: { type: "sat", game: "texas-holdem", circleId },
       }),
     ]);
     expect((await statusOf(userId)).status).toBe(casinoStatus("texas-holdem"));

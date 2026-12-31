@@ -1,5 +1,6 @@
 import { User as DbUser } from "@tim/db-types";
 import { CommandName, parseCommand, toCommandName } from "@tim/commands";
+import { describeGameEvent, parseGameEvent } from "@tim/game-events";
 import { decrypt } from "./encryption";
 import { getMessageHistoryForTopic } from "../db/messages";
 import { getTopicSummary } from "../db/topics";
@@ -129,6 +130,7 @@ function convertDbRowToMessages(row: {
   text: string;
   mediaUrl: string;
   command: string | null;
+  gameEvent?: unknown;
   displayName: string;
 }): ChatMessage[] {
   const rawText = row.text ? decrypt(row.text, row.id) : "";
@@ -136,6 +138,13 @@ function convertDbRowToMessages(row: {
   const commandName = toCommandName(row.command);
   const prompt = commandName ? (parseCommand(rawText)?.prompt ?? "") : "";
   const speaker = row.displayName;
+
+  const gameEvent = parseGameEvent(row.gameEvent);
+  if (gameEvent) {
+    return [
+      { role: "user", content: `${speaker} ${describeGameEvent(gameEvent)}` },
+    ];
+  }
 
   if (commandName === CommandName.Tim && botResponse) {
     return [
