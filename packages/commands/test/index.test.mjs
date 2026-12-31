@@ -44,3 +44,9 @@ test("parseSamePageSubcommand maps tokens and default", () => {
   assert.equal(parseSamePageSubcommand(""), "default");
   assert.equal(parseSamePageSubcommand("whatever"), "default");
 });
+
+test("parseCommand resolves /poker to the hold 'em command", () => {
+  const parsed = parseCommand("/poker standings");
+  assert.equal(parsed?.name, CommandName.Holdem);
+  assert.equal(parsed?.prompt, "standings");
+});
