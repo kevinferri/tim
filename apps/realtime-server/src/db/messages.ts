@@ -128,6 +128,31 @@ export async function getMessageForUser({
     .first();
 }
 
+/** A game event message, only if this user posted it in this circle. */
+export async function getGameEventMessage({
+  messageId,
+  userId,
+  circleId,
+}: {
+  messageId: string;
+  userId: string;
+  circleId: string;
+}) {
+  return await pgClient("messages")
+    .select<Pick<Message, "id" | "topicId" | "gameEvent" | "createdAt">>(
+      "messages.id",
+      "messages.topicId",
+      "messages.gameEvent",
+      "messages.createdAt",
+    )
+    .join("topics", "messages.topicId", "topics.id")
+    .where("messages.id", messageId)
+    .where("messages.userId", userId)
+    .where("topics.circleId", circleId)
+    .whereNotNull("messages.gameEvent")
+    .first();
+}
+
 export async function getMessageOwnerInTopic({
   messageId,
   topicId,

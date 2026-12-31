@@ -34,8 +34,12 @@ export const POST = apiRoute(
 
     if (body?.action === "guess") {
       if (typeof body.guess !== "string") throw new ApiError(400);
-      const play = await submitGuess({ circleId, userId, guess: body.guess });
-      return NextResponse.json({ play });
+      const { eventMessageId, ...play } = await submitGuess({
+        circleId,
+        userId,
+        guess: body.guess,
+      });
+      return NextResponse.json({ play, eventMessageId });
     }
 
     if (body?.action === "enable" || body?.action === "disable") {

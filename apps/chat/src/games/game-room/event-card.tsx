@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentType } from "react";
+import type { MouseEventHandler, ReactNode } from "react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 
@@ -10,22 +10,27 @@ export function EventCard({
   copy,
   action,
   href,
-  Icon,
+  newTab,
+  onClick,
+  art,
 }: {
   title: string;
   copy: string;
   /** The button's label; the whole card opens `href`. */
   action: string;
   href: string;
-  Icon: ComponentType<{ className?: string }>;
+  newTab?: boolean;
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
+  /** Fills the card's right side, about 80px wide. */
+  art: ReactNode;
 }) {
   return (
     // Matches AttachmentFrame, which can't be imported here without a cycle.
     <figure className="w-full max-w-full overflow-hidden rounded-lg border bg-secondary/40 transition-colors hover:bg-secondary sm:max-w-md">
       <Link
         href={href}
-        target="_blank"
-        rel="noopener noreferrer"
+        {...(newTab && { target: "_blank", rel: "noopener noreferrer" })}
+        onClick={onClick}
         className="group flex items-stretch gap-3 p-2.5"
       >
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
@@ -43,10 +48,7 @@ export function EventCard({
             {action}
           </span>
         </div>
-        {/* Fills the card's height: square beside the usual text. */}
-        <div className="flex min-h-20 w-20 shrink-0 items-center justify-center rounded-md bg-emerald-600/10 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-400">
-          <Icon className="size-10 transition-transform duration-300 group-hover:-rotate-6 motion-reduce:transition-none" />
-        </div>
+        {art}
       </Link>
     </figure>
   );

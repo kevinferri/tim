@@ -253,56 +253,77 @@ describe("weekends", () => {
   });
 });
 
-describe("finish notifications", () => {
-  const notifications = () =>
-    prismaClient.notification.findMany({
-      select: { recipientId: true, actorId: true, circleId: true, type: true },
+describe("finish messages", () => {
+  const messages = () =>
+    prismaClient.message.findMany({
+      select: { id: true, userId: true, topicId: true, gameEvent: true },
     });
+  async function withTopic(circle: { id: string }, userId: string) {
+    const topic = await prismaClient.topic.create({
+      data: { name: "General", circleId: circle.id, userId },
+    });
+    await prismaClient.circle.update({
+      where: { id: circle.id },
+      data: { defaultTopicId: topic.id },
+    });
+    return topic;
+  }
 
-  it("notifies circle-mates once the game is finished, not on each guess", async () => {
+  it("posts the scores, never the letters, once the game is finished", async () => {
     const a = await createUser("Ana");
     const b = await createUser("Ben");
     const circle = await createCircle(a.id, [a.id, b.id]);
+    const topic = await withTopic(circle, a.id);
 
-    await guess(circle.id, a.id, WRONG[0]);
-    expect(await notifications()).toEqual([]);
+    const first = await guess(circle.id, a.id, WRONG[0]);
+    expect(first.eventMessageId).toBeNull();
+    expect(await messages()).toEqual([]);
 
-    await guess(circle.id, a.id, ANSWER);
-    expect(await notifications()).toEqual([
+    const last = await guess(circle.id, a.id, ANSWER);
+    expect(await messages()).toEqual([
       {
-        recipientId: b.id,
-        actorId: a.id,
-        circleId: circle.id,
-        type: "wordsmith:finished",
+        id: last.eventMessageId,
+        userId: a.id,
+        topicId: topic.id,
+        gameEvent: {
+          type: "finished",
+          game: "wordsmith",
+          circleId: circle.id,
+          gameDate: "2026-11-13",
+          solved: true,
+          scores: last.rows.map((r) => r.scores),
+        },
       },
     ]);
+    // The message replaced the notification.
+    expect(await prismaClient.notification.count()).toBe(0);
   });
 
-  it("notifies on a loss too", async () => {
-    const a = await createUser("Ana");
-    const b = await createUser("Ben");
-    const circle = await createCircle(a.id, [a.id, b.id]);
-    for (const w of WRONG.slice(0, 6)) await guess(circle.id, a.id, w);
-    expect(await notifications()).toHaveLength(1);
-  });
-
-  it("only notifies the circle it was finished from", async () => {
-    const a = await createUser("Ana");
-    const b = await createUser("Ben");
-    const c = await createUser("Cy");
-    const playedFrom = await createCircle(a.id, [a.id, b.id]);
-    await createCircle(a.id, [a.id, b.id, c.id]);
-
-    await guess(playedFrom.id, a.id, ANSWER);
-    expect(await notifications()).toEqual([
-      expect.objectContaining({ recipientId: b.id, circleId: playedFrom.id }),
-    ]);
-  });
-
-  it("sends nothing when nobody else is in the circle", async () => {
+  it("posts a loss too", async () => {
     const a = await createUser("Ana");
     const circle = await createCircle(a.id, [a.id]);
-    await guess(circle.id, a.id, ANSWER);
-    expect(await notifications()).toEqual([]);
+    await withTopic(circle, a.id);
+    for (const w of WRONG.slice(0, 6)) await guess(circle.id, a.id, w);
+    const [message] = await messages();
+    expect(message.gameEvent).toMatchObject({ solved: false });
+  });
+
+  it("posts only to the circle it was finished from", async () => {
+    const a = await createUser("Ana");
+    const playedFrom = await createCircle(a.id, [a.id]);
+    const other = await createCircle(a.id, [a.id]);
+    const topic = await withTopic(playedFrom, a.id);
+    await withTopic(other, a.id);
+
+    await guess(playedFrom.id, a.id, ANSWER);
+    expect((await messages()).map((m) => m.topicId)).toEqual([topic.id]);
+  });
+
+  it("still finishes in a circle with no default topic", async () => {
+    const a = await createUser("Ana");
+    const circle = await createCircle(a.id, [a.id]);
+    const play = await guess(circle.id, a.id, ANSWER);
+    expect(play).toMatchObject({ finished: true, eventMessageId: null });
+    expect(await messages()).toEqual([]);
   });
 });

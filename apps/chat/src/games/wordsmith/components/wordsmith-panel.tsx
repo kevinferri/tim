@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { gameRoomBadgeQueryKey, useNotifyCircle } from "@/games/game-room";
+import { gameRoomBadgeQueryKey, usePostedGameEvent } from "@/games/game-room";
 import { formatGameDate } from "../lib/day";
 import { WORD_LENGTH } from "../lib/rules";
 import {
@@ -215,7 +215,7 @@ function PlayView({
     phase: "reveal" | "bounce";
     solved: boolean;
   } | null>(null);
-  const notifyCircle = useNotifyCircle();
+  const broadcastEvent = usePostedGameEvent();
 
   const reject = (text: string) => {
     setMessage(text);
@@ -238,8 +238,11 @@ function PlayView({
 
   const submit = useMutation({
     mutationFn: (guess: string) =>
-      postWordsmith<{ play: MyPlay }>(circleId, { action: "guess", guess }),
-    onSuccess: ({ play }) => {
+      postWordsmith<{ play: MyPlay; eventMessageId: string | null }>(circleId, {
+        action: "guess",
+        guess,
+      }),
+    onSuccess: ({ play, eventMessageId }) => {
       setCurrent("");
       setMessage(null);
       // A shake cut short never fires animationend, so it would carry to the next row.
@@ -263,7 +266,7 @@ function PlayView({
         queryClient.invalidateQueries({
           queryKey: gameRoomBadgeQueryKey(circleId),
         });
-        notifyCircle(circleId);
+        if (eventMessageId) broadcastEvent(circleId, eventMessageId);
       }
     },
     onError: (err: Error) => reject(err.message),

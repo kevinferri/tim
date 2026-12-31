@@ -7,6 +7,7 @@ import {
 } from "@/games/game-room";
 import { WORDSMITH_GAME_ID } from "../lib/game-id";
 import { fetchWordsmith } from "./api";
+import { ResultCard } from "./result-card";
 import { WordsmithIcon } from "./wordsmith-icon";
 import { WordsmithInfoButton } from "./wordsmith-info";
 import { WordsmithPanel } from "./wordsmith-panel";
@@ -50,5 +51,7 @@ export const wordsmithGame: GameDefinition = {
   fetchBadge,
   // Every midnight, weekends too: an unfinished Friday's dot has to clear on Saturday.
   nextBadgeChangeAt: () => getNextEasternMidnight(),
+  EventCard: ({ event }) =>
+    event.type === "finished" ? <ResultCard event={event} /> : null,
   command: { name: CommandName.Wordsmith, run: runWordsmithCommand },
 };

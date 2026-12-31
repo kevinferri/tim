@@ -6,3 +6,4 @@ export { getEasternDate, getNextEasternMidnight } from "./day";
 export { gameRoomBadgeQueryKey, useGameRoomStore } from "./store";
 export type { ComingSoonGame, GameBadge, GameDefinition } from "./types";
 export { useNotifyCircle } from "./use-notify-circle";
+export { usePostedGameEvent } from "./use-posted-game-event";
