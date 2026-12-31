@@ -79,6 +79,7 @@ import type { PreAction } from "../lib/pre-action";
 import { usePotChips } from "./use-pot-chips";
 import { capitalizeRanks, decidingKicker, withHand } from "../lib/hand-name";
 import { liveNet } from "../lib/live-net";
+import { predictAction } from "../lib/predict-action";
 
 // The blinds go in, then the deal starts.
 const BLINDS_LEAD_MS = CHIP_MS.place + 150;
@@ -138,10 +139,10 @@ function LiveTable(circle: TableCircle) {
   const { circleId } = circle;
   const queryClient = useQueryClient();
   const { view, status, deadline, notice, mySeat, selfId, sit, stand, act } =
-    useTable<HoldemTableView, HoldemTableAction>({
-      circleId,
-      game: "texas-holdem",
-    });
+    useTable<HoldemTableView, HoldemTableAction>(
+      { circleId, game: "texas-holdem" },
+      predictAction,
+    );
   const chat = useTableChat({ circleId, game: "texas-holdem" });
   const chatBubbles = useChatBubbles(chat.latest);
   const tableChat = { ...chat, selfId, disabled: status !== "live" };
