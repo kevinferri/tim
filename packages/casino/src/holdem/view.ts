@@ -113,6 +113,8 @@ export type HoldemTableView = {
   /** Length SEAT_COUNT. */
   seats: (HoldemSeatView | null)[];
   hand: HoldemHandView | null;
+  /** Tells hands apart: goes up with each deal and never repeats. null between hands. */
+  handNumber: number | null;
   /** Seat to act, mirrored from the hand. */
   turn: number | null;
   blinds: { small: number; big: number };

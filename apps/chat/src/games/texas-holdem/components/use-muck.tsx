@@ -63,7 +63,7 @@ export function useMuck(
   if (view !== prev.view) {
     setPrev({ view, id: prev.id + 1 });
     const sameHand =
-      live && !!prev.view?.hand && prev.view.hand.button === view?.hand?.button;
+      live && !!prev.view?.hand && prev.view.handNumber === view?.handNumber;
     const folds =
       sameHand && !reducedMotion()
         ? (view?.hand?.players ?? []).flatMap((p) => {

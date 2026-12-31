@@ -15,9 +15,8 @@ export function chipMoves(
   next: HoldemTableView,
 ): ChipMove[] {
   if (!next.hand) return [];
-  // The button moves every hand.
   const before =
-    prev.hand?.button === next.hand.button ? prev.hand.players : null;
+    prev.hand && prev.handNumber === next.handNumber ? prev.hand.players : null;
   return next.hand.players.flatMap((p): ChipMove[] => {
     const { seat } = p;
     const was = before?.find((b) => b.seat === seat);

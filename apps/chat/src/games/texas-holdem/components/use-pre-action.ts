@@ -52,14 +52,13 @@ export function usePreAction({
       ? picked.pre
       : null;
 
-  // Spent when the hand ends (handKey repeats heads-up, so it can't tell hands apart) or when your turn comes
-  // and it doesn't play: you act yourself, and your own bet could bring the price back to a lapsed pick's.
+  // Spent when your turn comes and it doesn't play: you act yourself, and your own bet could bring the price
+  // back to a lapsed pick's.
   const [turnSeen, setTurnSeen] = useState(myTurn);
   if (myTurn !== turnSeen) {
     setTurnSeen(myTurn);
     if (myTurn && !pre) setPicked(null);
   }
-  if (picked && (!hand || hand.result)) setPicked(null);
   // Picked while that move was showing: it mustn't play in its place now the turn is back.
   const [undoneSeen, setUndoneSeen] = useState(undone);
   if (undone !== undoneSeen) {

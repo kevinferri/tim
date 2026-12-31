@@ -3,10 +3,10 @@ import type { HoldemTableView } from "@tim/casino";
 import { chipMoves } from "./pot-chips";
 
 type P = { stack: number; streetBet?: number; won?: number };
-const view = (button: number, players: P[]) =>
+const view = (handNumber: number, players: P[]) =>
   ({
+    handNumber,
     hand: {
-      button,
       players: players.map((p, seat) => ({
         seat,
         streetBet: 0,

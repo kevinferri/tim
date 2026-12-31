@@ -46,7 +46,7 @@ export function useHandEvents(
         reducedMotion() ? 0 : BET_LANDED_MS,
       );
     const hand = view.hand;
-    if (hand && hand.button !== before.hand?.button) {
+    if (hand && view.handNumber !== before.handNumber) {
       const inBlinds = hand.players.some(
         (p) => p.seat === mySeat && p.streetBet > 0,
       );

@@ -57,7 +57,8 @@ export function usePayout(
       const timer = setTimeout(() => setStage("paid"), LANDED_MS);
       return () => clearTimeout(timer);
     }
-    const { button, players, result } = view.hand;
+    const { handNumber } = view;
+    const { players, result } = view.hand;
     const timer = setTimeout(
       () => {
         const winners = players.filter((p) => p.won);
@@ -69,7 +70,7 @@ export function usePayout(
           setFlights(
             potStacks(potChips(chips, winner.won ?? 0), stacks).map(
               (chips, i) => ({
-                id: `${button}:${winner.seat}:${i}`,
+                id: `${handNumber}:${winner.seat}:${i}`,
                 amount: chips.reduce((n, c) => n + c, 0),
                 chips,
                 max: POT_SHOWN,
@@ -88,7 +89,7 @@ export function usePayout(
         // A split pot leaves as one stack for each winner, together.
         setFlights(
           winners.map((p) => ({
-            id: `${button}:${p.seat}`,
+            id: `${handNumber}:${p.seat}`,
             amount: p.won ?? 0,
             from: POT_CHIPS,
             to: stackSelector(p.seat),

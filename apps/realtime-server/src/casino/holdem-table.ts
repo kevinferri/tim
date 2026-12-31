@@ -71,6 +71,8 @@ export class HoldemTable extends Table<
   /** Dealt from next instead of a fresh shuffle, once; for tests. */
   nextDeck: Card[] | null = null;
   private hand: HoldemHand | null = null;
+  // From the clock, so numbers don't repeat when an idle table is recreated or the server restarts.
+  private handNumber = Date.now();
   private button: number | null = null;
   private turnKey: string | null = null;
   // Chips in when this street began; null preflop, where the blinds are always in.
@@ -223,6 +225,7 @@ export class HoldemTable extends Table<
           : null,
       ),
       hand: hand ? holdemHandView(hand, viewerSeat) : null,
+      handNumber: hand ? this.handNumber : null,
       turn: betting ? hand!.turn : null,
       blinds: { small: SMALL_BLIND, big: BIG_BLIND },
     };
@@ -255,6 +258,7 @@ export class HoldemTable extends Table<
     if (players.length < HOLDEM_MIN_PLAYERS) return this.enterWaiting();
 
     const seats = players.map(([i]) => i);
+    this.handNumber += 1;
     this.button = nextButton(this.button, seats);
     const deck = this.nextDeck ?? createShoe(1, this.deps.rng);
     this.nextDeck = null;

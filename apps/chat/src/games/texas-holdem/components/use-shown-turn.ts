@@ -18,7 +18,7 @@ export function useShownTurn(view: HoldemTableView | null, live: boolean) {
     const stillHeld =
       !!held &&
       view?.turn === held.turn &&
-      view?.hand?.button === held.hand?.button &&
+      view?.handNumber === held.handNumber &&
       view?.hand?.street === held.hand?.street;
     const folded =
       live &&

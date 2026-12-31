@@ -262,6 +262,39 @@ describe("dealing", () => {
     void b;
   });
 
+  it("numbers each hand, never repeating, even at a recreated table", async () => {
+    const { connect, table } = setup();
+    let [a, b] = await seat(connect, [0, 1]);
+    expect(state(a).handNumber).toBeNull();
+    await tick(HOLDEM_DEAL_MS);
+
+    // Heads-up, so the first and third hands have the same button.
+    const hands: { button: number; number: number }[] = [];
+    for (let i = 0; i < 3; i++) {
+      const { hand, handNumber } = state(a);
+      hands.push({ button: hand!.button, number: handNumber! });
+      await act(hand!.turn === 0 ? a : b, { type: "fold" });
+      // The same hand through its results.
+      expect(state(a)).toMatchObject({ phase: "results", handNumber });
+      await tick(HOLDEM_RESULTS_MS);
+    }
+    expect(hands[2].button).toBe(hands[0].button);
+    expect(hands[1].number).toBe(hands[0].number + 1);
+    expect(hands[2].number).toBe(hands[0].number + 2);
+    const last = state(a).handNumber!;
+
+    const first = table();
+    for (const s of [a, b]) {
+      await s.trigger(SocketEvent.TableStand, REF);
+      await s.trigger(SocketEvent.TableUnwatch, REF);
+    }
+    await tick(HOLDEM_RESULTS_MS);
+    [a, b] = await seat(connect, [0, 1]);
+    expect(table()).not.toBe(first);
+    await tick(HOLDEM_DEAL_MS);
+    expect(state(a).handNumber).toBeGreaterThan(last);
+  });
+
   it("everyone folding to a bet ends the hand without a showdown", async () => {
     const { connect } = setup();
     const [a, b, c] = await seat(connect, [0, 1, 2]);
