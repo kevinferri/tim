@@ -63,6 +63,17 @@ async function ping(userId: string, payload: unknown, rooms: string[]) {
 }
 
 describe("handleGameEventPosted", () => {
+  it("ignores an old message, so it can't be replayed", async () => {
+    const { userId, circleId, gameEvent, post } = await setup();
+    const { id: messageId } = await post(gameEvent);
+    await pgClient("messages")
+      .where({ id: messageId })
+      .update({ createdAt: new Date(Date.now() - 2 * 60 * 1000) });
+
+    const server = await ping(userId, { circleId, messageId }, [circleId]);
+    expect(server.emit).not.toHaveBeenCalled();
+  });
+
   it("broadcasts the saved message to its circle", async () => {
     const { userId, circleId, topicId, gameEvent, post } = await setup();
     const { id: messageId } = await post(gameEvent);

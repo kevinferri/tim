@@ -128,7 +128,10 @@ export async function getMessageForUser({
     .first();
 }
 
-/** A game event message, only if this user posted it in this circle. */
+// How long after it's saved a game event may be broadcast; the browser asks right away.
+const GAME_EVENT_BROADCAST_MS = 60 * 1000;
+
+/** A game event message, only if this user just posted it in this circle. */
 export async function getGameEventMessage({
   messageId,
   userId,
@@ -149,6 +152,12 @@ export async function getGameEventMessage({
     .where("messages.id", messageId)
     .where("messages.userId", userId)
     .where("topics.circleId", circleId)
+    // Otherwise an old message could be replayed to ping the whole circle again.
+    .where(
+      "messages.createdAt",
+      ">",
+      new Date(Date.now() - GAME_EVENT_BROADCAST_MS),
+    )
     .whereNotNull("messages.gameEvent")
     .first();
 }
