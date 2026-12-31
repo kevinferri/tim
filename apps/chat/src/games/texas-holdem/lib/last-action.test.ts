@@ -18,8 +18,12 @@ const deal = () =>
     [0, 1, 2].map((seat) => ({ seat, userId: `u${seat}` })),
     0,
   );
-const view = (hand: HoldemHand) =>
-  ({ hand: holdemHandView(hand, null), turn: hand.turn }) as HoldemTableView;
+const view = (hand: HoldemHand, handNumber = 1) =>
+  ({
+    hand: holdemHandView(hand, null),
+    handNumber,
+    turn: hand.turn,
+  }) as HoldemTableView;
 
 /** Plays the actions in turn and returns what each one reads as. */
 const read = (...actions: HoldemAction[]) => {
@@ -57,8 +61,10 @@ describe("lastAction", () => {
     expect(lastAction(view(hand), view(foldSeat(hand, 2)))).toBeNull();
   });
 
-  it("says nothing across two different hands", () => {
-    const next = { ...deal(), button: 1 };
-    expect(lastAction(view(deal()), view(next))).toBeNull();
+  it("says nothing across two different hands, even with the same button", () => {
+    const hand = deal();
+    const next = applyHoldemAction(hand, 0, { type: "fold" });
+    expect(lastAction(view(hand, 1), view(next, 1))?.text).toBe("Fold");
+    expect(lastAction(view(hand, 1), view(next, 3))).toBeNull();
   });
 });

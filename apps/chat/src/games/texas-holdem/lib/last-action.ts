@@ -9,8 +9,8 @@ export function lastAction(
 ): LastAction | null {
   const seat = prev.turn;
   if (!prev.hand || !next.hand || seat === null) return null;
-  // The button moves every hand, so a different one means updates were missed.
-  if (prev.hand.button !== next.hand.button) return null;
+  // A different hand means updates were missed.
+  if (prev.handNumber !== next.handNumber) return null;
   const before = prev.hand.players.find((p) => p.seat === seat);
   const after = next.hand.players.find((p) => p.seat === seat);
   if (!before || !after) return null;

@@ -160,8 +160,8 @@ function LiveTable(circle: TableCircle) {
   const bubbles = useHandEvents(view, live, mySeat, correctedFrom);
 
   const hand = view?.hand ?? null;
-  // One hand runs straight into the next, and the button moves with each one.
-  const handKey = hand && `button-${hand.button}`;
+  // One hand runs straight into the next.
+  const handKey = hand && `hand-${view!.handNumber}`;
   const myPlayer = hand?.players.find((p) => p.seat === mySeat) ?? null;
   const [felt, setFelt] = useState<Size | null>(null);
   const opponents =

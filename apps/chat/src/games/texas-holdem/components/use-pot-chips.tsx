@@ -98,7 +98,7 @@ export function usePotChips(
   // While rendering, so no bet shows for a frame before it lands.
   if (view !== prev.view) {
     setPrev({ view, id: prev.id + 1 });
-    const keep = live && prev.view?.hand?.button === view?.hand?.button;
+    const keep = live && prev.view?.handNumber === view?.handNumber;
     const moves =
       live && prev.view && view && !reducedMotion()
         ? chipMoves(correctedFrom ?? prev.view, view)
