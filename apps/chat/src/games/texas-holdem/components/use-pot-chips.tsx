@@ -188,7 +188,10 @@ export function usePotChips(
     const bets = launched.filter((m) => m.kind === "bet");
     const rest = launched.filter((m) => m.kind !== "bet");
     if (correctedFrom)
-      setMoving([...moving.filter((m) => m.kind !== "bet"), ...bets]);
+      setMoving([
+        ...moving.filter((m) => m.kind !== "bet" || m.seat !== mySeat),
+        ...bets,
+      ]);
     else if (bets.length || !keep)
       setMoving(keep ? [...moving, ...bets] : bets);
     if (rest.length || !keep) setQueued(keep ? [...queued, ...rest] : rest);

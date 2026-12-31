@@ -216,6 +216,7 @@ function LiveTable(circle: TableCircle) {
     mySeat,
     myTurn: isMyTurn,
     live,
+    undone: !!correctedFrom,
     act,
   });
   useEffect(() => {
