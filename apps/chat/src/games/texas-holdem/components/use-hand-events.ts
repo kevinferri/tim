@@ -25,8 +25,8 @@ export function useHandEvents(
   view: HoldemTableView | null,
   live: boolean,
   mySeat: number | null,
-  /** The view undoes a move shown early, so nobody acted. */
-  corrected: boolean,
+  /** When the view undoes a move shown early, the server's table before it. */
+  correctedFrom: HoldemTableView | null,
 ) {
   const prev = useRef(view);
   const { bubbles, show } = useSeatBubbles();
@@ -62,7 +62,7 @@ export function useHandEvents(
     )
       // With the winner, after the hands turn over.
       setTimeout(() => playBustSound(true), winnerBeatMs(hand));
-    const action = corrected ? null : lastAction(before, view);
+    const action = lastAction(correctedFrom ?? before, view);
     if (!action) return;
     if (action.chips) chipsDown(action.seat === mySeat);
     if (action.text === "Check") playStandSound(action.seat === mySeat);

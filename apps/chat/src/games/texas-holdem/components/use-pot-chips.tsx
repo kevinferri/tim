@@ -73,8 +73,8 @@ export function usePotChips(
   mySeat: number | null,
   /** The most pot stacks there's room for. */
   most: number,
-  /** The view undoes a move shown early: its chips go back without a flight. */
-  corrected: boolean,
+  /** When the view undoes a move shown early, the server's table before it: that move's chips go back without a flight. */
+  correctedFrom: HoldemTableView | null,
 ) {
   const [prev, setPrev] = useState({ view, id: 0 });
   // In the air, and waiting for the last bet to land.
@@ -100,8 +100,8 @@ export function usePotChips(
     setPrev({ view, id: prev.id + 1 });
     const keep = live && prev.view?.hand?.button === view?.hand?.button;
     const moves =
-      live && !corrected && prev.view && view && !reducedMotion()
-        ? chipMoves(prev.view, view)
+      live && prev.view && view && !reducedMotion()
+        ? chipMoves(correctedFrom ?? prev.view, view)
         : [];
     const nextPiles = new Map(keep ? piles : []);
     const betRise = new Map<number, number>();
@@ -187,7 +187,8 @@ export function usePotChips(
     });
     const bets = launched.filter((m) => m.kind === "bet");
     const rest = launched.filter((m) => m.kind !== "bet");
-    if (corrected) setMoving(moving.filter((m) => m.kind !== "bet"));
+    if (correctedFrom)
+      setMoving([...moving.filter((m) => m.kind !== "bet"), ...bets]);
     else if (bets.length || !keep)
       setMoving(keep ? [...moving, ...bets] : bets);
     if (rest.length || !keep) setQueued(keep ? [...queued, ...rest] : rest);

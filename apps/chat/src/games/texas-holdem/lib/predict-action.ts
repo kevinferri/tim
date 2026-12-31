@@ -76,3 +76,23 @@ export function predictAction(
     },
   };
 }
+
+/** Whether the server's table has your move as predicted: not if, say, your clock ran out first and it checked or folded you. */
+export function confirmsAction(
+  predicted: HoldemTableView,
+  next: HoldemTableView,
+  seat: number,
+) {
+  const shown = predicted.hand?.players.find((p) => p.seat === seat);
+  const mine = next.hand?.players.find((p) => p.seat === seat);
+  return (
+    !!shown &&
+    !!mine &&
+    predicted.turn === next.turn &&
+    shown.folded === mine.folded &&
+    shown.stack === mine.stack
+  );
+}
+
+/** For useTable. */
+export const PREDICTION = { predict: predictAction, confirms: confirmsAction };

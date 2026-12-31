@@ -50,8 +50,13 @@ export type TableStatus = "joining" | "live" | "reconnecting" | "off";
 /** Watches one live table: snapshots, reconnects, errors, and intents. */
 export function useTable<View extends TableViewBase, Action>(
   ref: TableRef,
-  /** The table as your action will leave it, shown until the server answers; null to wait for it. */
-  predict?: (view: View, mySeat: number, action: Action) => View | null,
+  /** Shows your actions before the server answers; leave out to wait for it. Must be stable. */
+  prediction?: {
+    /** The table as your action will leave it; null to wait for the server. */
+    predict: (view: View, mySeat: number, action: Action) => View | null;
+    /** Whether the server's table is the one predicted. */
+    confirms: (predicted: View, next: View, mySeat: number) => boolean;
+  },
 ) {
   const { circleId, game } = ref;
   const { socket } = useSocketContext();
@@ -68,8 +73,10 @@ export function useTable<View extends TableViewBase, Action>(
   const actedOn = useRef<string | null>(null);
   // The action whose predicted result is showing, and that result.
   const predicted = useRef<{ action: Action; view: View } | null>(null);
-  // The last snapshot that undid a prediction instead of confirming it.
-  const [corrected, setCorrected] = useState<View | null>(null);
+  // A snapshot that undid a prediction, and the server's table before it.
+  const [corrected, setCorrected] = useState<{ view: View; from: View } | null>(
+    null,
+  );
   const settle = useCallback(() => {
     if (pending.current) clearTimeout(pending.current);
     pending.current = null;
@@ -93,19 +100,21 @@ export function useTable<View extends TableViewBase, Action>(
       const from = lastView.current;
       const seat =
         from?.seats.findIndex((s) => s?.occupant.userId === self.id) ?? -1;
-      const next = from && seat !== -1 ? predict?.(from, seat, action) : null;
+      const next =
+        from && seat !== -1 ? prediction?.predict(from, seat, action) : null;
       if (!next) return false;
       predicted.current = { action, view: next };
       show(next, next.msLeft === null ? null : performance.now() + next.msLeft);
       return true;
     },
-    [predict, self.id, show],
+    [prediction, self.id, show],
   );
   /** The action didn't go through: back to the server's table. */
   const abandon = useCallback(() => {
-    if (predicted.current) {
-      setCorrected(lastView.current);
-      show(lastView.current, lastDeadline.current);
+    const last = lastView.current;
+    if (predicted.current && last) {
+      setCorrected({ view: last, from: last });
+      show(last, lastDeadline.current);
     }
     settle();
   }, [settle, show]);
@@ -155,9 +164,11 @@ export function useTable<View extends TableViewBase, Action>(
     const key = JSON.stringify([mine, next.phase, next.turn]);
     if (key !== actedOn.current) {
       // Not what I predicted, e.g. my clock ran out first.
-      const { turn } = predicted.current?.view ?? next;
-      if (JSON.stringify(turn) !== JSON.stringify(next.turn))
-        setCorrected(next);
+      const shown = predicted.current?.view;
+      const from = lastView.current;
+      const seat = next.seats.findIndex((s) => s?.occupant.userId === self.id);
+      if (shown && from && !prediction?.confirms(shown, next, seat))
+        setCorrected({ view: next, from });
       settle();
     }
     actedOn.current = key;
@@ -181,7 +192,9 @@ export function useTable<View extends TableViewBase, Action>(
 
   useSocketHandler<TableErrorPayload>(SocketEvent.TableError, (payload) => {
     if (!isThisTable(payload)) return;
-    abandon();
+    if (payload.action) abandon();
+    // Someone else's business (a chat line, say) leaves a move being shown alone.
+    else if (!predicted.current) settle();
     if (payload.code === "game_off") return setStatus("off");
     toast({ title: payload.message, variant: "quiet-destructive" });
   });
@@ -226,8 +239,8 @@ export function useTable<View extends TableViewBase, Action>(
     view,
     status,
     deadline,
-    /** This view undoes a move shown early: a jump, not something a player did. */
-    corrected: view !== null && view === corrected,
+    /** Set when this view undoes a move shown early: the server's table before it, to tell what really happened. */
+    correctedFrom: view && view === corrected?.view ? corrected.from : null,
     notice,
     restartedFrom: notice === "restarted" ? restartedFrom : null,
     mySeat: mySeat === -1 ? null : mySeat,
