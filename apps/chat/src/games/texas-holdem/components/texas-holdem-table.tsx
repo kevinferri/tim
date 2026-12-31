@@ -79,6 +79,7 @@ import type { PreAction } from "../lib/pre-action";
 import { usePotChips } from "./use-pot-chips";
 import { capitalizeRanks, decidingKicker, withHand } from "../lib/hand-name";
 import { liveNet } from "../lib/live-net";
+import { PREDICTION } from "../lib/predict-action";
 
 // The blinds go in, then the deal starts.
 const BLINDS_LEAD_MS = CHIP_MS.place + 150;
@@ -137,16 +138,26 @@ export function TexasHoldemTable({
 function LiveTable(circle: TableCircle) {
   const { circleId } = circle;
   const queryClient = useQueryClient();
-  const { view, status, deadline, notice, mySeat, selfId, sit, stand, act } =
-    useTable<HoldemTableView, HoldemTableAction>({
-      circleId,
-      game: "texas-holdem",
-    });
+  const {
+    view,
+    status,
+    deadline,
+    correctedFrom,
+    notice,
+    mySeat,
+    selfId,
+    sit,
+    stand,
+    act,
+  } = useTable<HoldemTableView, HoldemTableAction>(
+    { circleId, game: "texas-holdem" },
+    PREDICTION,
+  );
   const chat = useTableChat({ circleId, game: "texas-holdem" });
   const chatBubbles = useChatBubbles(chat.latest);
   const tableChat = { ...chat, selfId, disabled: status !== "live" };
   const live = status === "live";
-  const bubbles = useHandEvents(view, live, mySeat);
+  const bubbles = useHandEvents(view, live, mySeat, correctedFrom);
 
   const hand = view?.hand ?? null;
   // One hand runs straight into the next, and the button moves with each one.
@@ -171,7 +182,7 @@ function LiveTable(circle: TableCircle) {
         : POT_STACKS,
     [felt, wide, opponents, cardSize],
   );
-  const potChips = usePotChips(view, live, mySeat, potRoom);
+  const potChips = usePotChips(view, live, mySeat, potRoom, correctedFrom);
   const payout = usePayout(view, live, mySeat, potChips.allChips);
 
   // At a showdown the hands turn over first; the winner, their five and the losers' dimming come a beat later.
@@ -205,6 +216,7 @@ function LiveTable(circle: TableCircle) {
     mySeat,
     myTurn: isMyTurn,
     live,
+    undone: !!correctedFrom,
     act,
   });
   useEffect(() => {

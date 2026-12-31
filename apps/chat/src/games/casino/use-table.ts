@@ -48,7 +48,16 @@ type TableViewBase = {
 export type TableStatus = "joining" | "live" | "reconnecting" | "off";
 
 /** Watches one live table: snapshots, reconnects, errors, and intents. */
-export function useTable<View extends TableViewBase, Action>(ref: TableRef) {
+export function useTable<View extends TableViewBase, Action>(
+  ref: TableRef,
+  /** Shows your actions before the server answers; leave out to wait for it. Must be stable. */
+  prediction?: {
+    /** The table as your action will leave it; null to wait for the server. */
+    predict: (view: View, mySeat: number, action: Action) => View | null;
+    /** Whether the server's table is the one predicted. */
+    confirms: (predicted: View, next: View, mySeat: number) => boolean;
+  },
+) {
   const { circleId, game } = ref;
   const { socket } = useSocketContext();
   const self = useSelf();
@@ -62,9 +71,16 @@ export function useTable<View extends TableViewBase, Action>(ref: TableRef) {
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   // What my last action can change; another player's move leaves it alone, so it doesn't unlock.
   const actedOn = useRef<string | null>(null);
+  // The action whose predicted result is showing, and that result.
+  const predicted = useRef<{ action: Action; view: View } | null>(null);
+  // A snapshot that undid a prediction, and the server's table before it.
+  const [corrected, setCorrected] = useState<{ view: View; from: View } | null>(
+    null,
+  );
   const settle = useCallback(() => {
     if (pending.current) clearTimeout(pending.current);
     pending.current = null;
+    predicted.current = null;
   }, []);
   useEffect(() => settle, [settle]);
 
@@ -72,6 +88,36 @@ export function useTable<View extends TableViewBase, Action>(ref: TableRef) {
   // The last snapshot before a restart, so the game can say what happened to your bet.
   const [restartedFrom, setRestartedFrom] = useState<View | null>(null);
   const lastView = useRef<View | null>(null);
+  const lastDeadline = useRef<number | null>(null);
+
+  const show = useCallback((next: View | null, deadline: number | null) => {
+    setView(next);
+    setDeadline(deadline);
+  }, []);
+  /** Shows what the action does to the last snapshot, until the server answers; false if that can't be told. */
+  const showPredicted = useCallback(
+    (action: Action) => {
+      const from = lastView.current;
+      const seat =
+        from?.seats.findIndex((s) => s?.occupant.userId === self.id) ?? -1;
+      const next =
+        from && seat !== -1 ? prediction?.predict(from, seat, action) : null;
+      if (!next) return false;
+      predicted.current = { action, view: next };
+      show(next, next.msLeft === null ? null : performance.now() + next.msLeft);
+      return true;
+    },
+    [prediction, self.id, show],
+  );
+  /** The action didn't go through: back to the server's table. */
+  const abandon = useCallback(() => {
+    const last = lastView.current;
+    if (predicted.current && last) {
+      setCorrected({ view: last, from: last });
+      show(last, lastDeadline.current);
+    }
+    settle();
+  }, [settle, show]);
 
   const presence = useRef<PresenceState>(initialPresence);
   // Stable, so the watch effect below doesn't re-run because of it.
@@ -96,7 +142,7 @@ export function useTable<View extends TableViewBase, Action>(ref: TableRef) {
       socket.emit(SocketEvent.TableWatch, { circleId, game } as TableRef);
     const onConnect = () => watch();
     const onDisconnect = () => {
-      settle();
+      abandon();
       onPresence({ type: "disconnect" });
       setStatus((s) => (s === "off" ? s : "reconnecting"));
     };
@@ -110,13 +156,21 @@ export function useTable<View extends TableViewBase, Action>(ref: TableRef) {
       socket.off("disconnect", onDisconnect);
       socket.emit(SocketEvent.TableUnwatch, { circleId, game } as TableRef);
     };
-  }, [socket, circleId, game, onPresence, settle]);
+  }, [socket, circleId, game, onPresence, abandon]);
 
   useSocketHandler<View>(SocketEvent.TableState, (next) => {
     if (!isThisTable(next)) return;
     const mine = next.seats.find((s) => s?.occupant.userId === self.id);
     const key = JSON.stringify([mine, next.phase, next.turn]);
-    if (key !== actedOn.current) settle();
+    if (key !== actedOn.current) {
+      // Not what I predicted, e.g. my clock ran out first.
+      const shown = predicted.current?.view;
+      const from = lastView.current;
+      const seat = next.seats.findIndex((s) => s?.occupant.userId === self.id);
+      if (shown && from && !prediction?.confirms(shown, next, seat))
+        setCorrected({ view: next, from });
+      settle();
+    }
     actedOn.current = key;
     onPresence({
       type: "state",
@@ -126,14 +180,21 @@ export function useTable<View extends TableViewBase, Action>(ref: TableRef) {
     });
 
     lastView.current = next;
-    setView(next);
-    setDeadline(next.msLeft === null ? null : performance.now() + next.msLeft);
+    lastDeadline.current =
+      next.msLeft === null ? null : performance.now() + next.msLeft;
+    // Sent before the server got my action (someone sat down, say): keep my move on top of it.
+    if (!predicted.current || !showPredicted(predicted.current.action)) {
+      predicted.current = null;
+      show(next, lastDeadline.current);
+    }
     setStatus("live");
   });
 
   useSocketHandler<TableErrorPayload>(SocketEvent.TableError, (payload) => {
     if (!isThisTable(payload)) return;
-    settle();
+    if (payload.action) abandon();
+    // Someone else's business (a chat line, say) leaves a move being shown alone.
+    else if (!predicted.current) settle();
     if (payload.code === "game_off") return setStatus("off");
     toast({ title: payload.message, variant: "quiet-destructive" });
   });
@@ -161,11 +222,13 @@ export function useTable<View extends TableViewBase, Action>(ref: TableRef) {
 
   const act = useCallback(
     (action: Action) => {
-      if (pending.current) return;
-      pending.current = setTimeout(settle, ACTION_TIMEOUT_MS);
+      if (pending.current || predicted.current) return;
       socket.emit(SocketEvent.TableAction, { circleId, game, action });
+      // A shown move has no controls to unlock, and undoing it early would play it twice when a slow answer comes.
+      if (!showPredicted(action))
+        pending.current = setTimeout(settle, ACTION_TIMEOUT_MS);
     },
-    [socket, circleId, game, settle],
+    [socket, circleId, game, settle, showPredicted],
   );
 
   const mySeat = view
@@ -176,6 +239,8 @@ export function useTable<View extends TableViewBase, Action>(ref: TableRef) {
     view,
     status,
     deadline,
+    /** Set when this view undoes a move shown early: the server's table before it, to tell what really happened. */
+    correctedFrom: view && view === corrected?.view ? corrected.from : null,
     notice,
     restartedFrom: notice === "restarted" ? restartedFrom : null,
     mySeat: mySeat === -1 ? null : mySeat,

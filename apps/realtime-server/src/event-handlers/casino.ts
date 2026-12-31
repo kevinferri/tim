@@ -31,9 +31,10 @@ function emitError(
   ref: TableRef,
   message: string | null,
   code?: TableErrorCode,
+  action?: true,
 ) {
   if (!message) return;
-  const payload: TableErrorPayload = { ...ref, message, code };
+  const payload: TableErrorPayload = { ...ref, message, code, action };
   socket.emit(SocketEvent.TableError, payload);
 }
 
@@ -58,7 +59,14 @@ export function registerCasinoHandlers(
     } catch (err) {
       console.error(`casino: ${event} failed`, err);
       const ref = parseRef(payload);
-      if (ref) emitError(socket, ref, "Something went wrong. Try again.");
+      if (ref)
+        emitError(
+          socket,
+          ref,
+          "Something went wrong. Try again.",
+          undefined,
+          event === SocketEvent.TableAction || undefined,
+        );
     }
   };
 
@@ -73,10 +81,10 @@ export function registerCasinoHandlers(
     );
 
   // Sit/stand/act are only for sockets already watching (authorized at watch).
-  const watchedTable = (ref: TableRef) => {
+  const watchedTable = (ref: TableRef, action?: true) => {
     const table = registry.get(ref.circleId, ref.game);
     if (!table || !table.isWatching(socket.id)) {
-      emitError(socket, ref, "You're not at this table");
+      emitError(socket, ref, "You're not at this table", undefined, action);
       return null;
     }
     return table;
@@ -190,9 +198,12 @@ export function registerCasinoHandlers(
     const ref = parseRef(payload);
     if (!ref) return;
     const action = tableKind(ref.game).parseAction(payload.action);
-    if (!action) return emitError(socket, ref, "Invalid action");
-    const table = watchedTable(ref);
-    if (table) emitError(socket, ref, table.act(user().id, action));
+    // Tagged, so the client knows its action failed and not, say, a chat line.
+    const answer = (message: string | null) =>
+      emitError(socket, ref, message, undefined, true);
+    if (!action) return answer("Invalid action");
+    const table = watchedTable(ref, true);
+    if (table) answer(table.act(user().id, action));
   });
 
   on(SocketEvent.TableChatSend, (payload: any) => {

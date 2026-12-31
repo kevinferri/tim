@@ -25,6 +25,8 @@ export type TableErrorCode = "game_off";
 export type TableErrorPayload = TableRef & {
   message: string;
   code?: TableErrorCode;
+  /** The answer to a TableAction; chat and seat errors come on this event too. */
+  action?: true;
 };
 /** Sent to every watcher when the server shuts down mid-game. */
 /** The table is closing for a restart; the client says so on the felt, and works out any refund from its last snapshot. */

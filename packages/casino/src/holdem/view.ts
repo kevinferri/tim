@@ -17,6 +17,8 @@ export type HoldemPlayerView = {
   streetBet: number;
   folded: boolean;
   allIn: boolean;
+  /** Acted since the last bet or raise, so a client can tell who's next. */
+  acted: boolean;
   /** null is a face-down card; a folded hand shows no cards, except to its own player. */
   cards: (Card | null)[];
   shown: boolean;
@@ -76,6 +78,7 @@ export function holdemHandView(
         streetBet: p.streetBet,
         folded: p.folded,
         allIn: p.allIn,
+        acted: p.acted,
         cards: visible ? p.cards : p.folded ? [] : p.cards.map(() => null),
         shown: p.shown,
         handName: made ? handName(made) : null,

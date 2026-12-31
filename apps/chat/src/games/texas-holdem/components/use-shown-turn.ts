@@ -6,7 +6,7 @@ import { reducedMotion } from "@/games/casino";
 import { lastAction } from "../lib/last-action";
 
 // After a fold, a beat before the next turn shows, as the dealer sweeps the cards into the muck.
-const FOLD_BEAT_MS = 700;
+const FOLD_BEAT_MS = 400;
 
 /** Whose turn to show: as the server says, except nobody's for a beat after a fold. Live only. */
 export function useShownTurn(view: HoldemTableView | null, live: boolean) {

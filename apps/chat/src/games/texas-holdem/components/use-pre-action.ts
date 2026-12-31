@@ -19,6 +19,7 @@ export function usePreAction({
   mySeat,
   myTurn,
   live,
+  undone,
   act,
 }: {
   hand: HoldemHandView | null;
@@ -26,6 +27,8 @@ export function usePreAction({
   mySeat: number | null;
   myTurn: boolean;
   live: boolean;
+  /** Your last move was shown early but didn't stand. */
+  undone: boolean;
   act: (action: HoldemTableAction) => void;
 }) {
   const me = hand?.players.find((p) => p.seat === mySeat) ?? null;
@@ -57,6 +60,12 @@ export function usePreAction({
     if (myTurn && !pre) setPicked(null);
   }
   if (picked && (!hand || hand.result)) setPicked(null);
+  // Picked while that move was showing: it mustn't play in its place now the turn is back.
+  const [undoneSeen, setUndoneSeen] = useState(undone);
+  if (undone !== undoneSeen) {
+    setUndoneSeen(undone);
+    if (undone) setPicked(null);
+  }
 
   const legal = myTurn ? hand?.legal : null;
   useEffect(() => {

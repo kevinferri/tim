@@ -555,3 +555,25 @@ describe("failures and shutdown", () => {
     expect(lastError(b)).toBe("Table is closing");
   });
 });
+
+describe("errors", () => {
+  it("tags the ones that answer an action, so a failed chat line doesn't undo a move", async () => {
+    const { connect } = setup();
+    const [a, b] = await seat(connect, [0, 1]);
+    const last = (s: MockSocket) => emitted(s, SocketEvent.TableError).at(-1);
+    await tick(HOLDEM_DEAL_MS);
+    const waiting = state(a).turn === 0 ? b : a;
+
+    await act(waiting, { type: "check" });
+    expect(last(waiting)).toMatchObject({ action: true });
+    await act(waiting, { type: "nonsense" });
+    expect(last(waiting)).toMatchObject({ action: true });
+    const outsider = connect("z");
+    await act(outsider, { type: "check" });
+    expect(last(outsider)).toMatchObject({ action: true });
+
+    await waiting.trigger(SocketEvent.TableChatSend, { ...REF, text: 5 });
+    expect(last(waiting)).toMatchObject({ message: "Invalid message" });
+    expect((last(waiting) as { action?: true }).action).toBeUndefined();
+  });
+});

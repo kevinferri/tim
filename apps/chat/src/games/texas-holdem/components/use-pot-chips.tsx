@@ -17,9 +17,11 @@ import { POT_SHOWN, potChips, potStacks } from "../lib/pot-stacks";
 /** When a bet lands in front of its player, for its sound. */
 export const BET_LANDED_MS = CHIP_MS.place * 0.85;
 // The last call sits a moment before the bets are collected.
-const COLLECT_DELAY_MS = 120;
+const COLLECT_DELAY_MS = 60;
+// Quicker than blackjack's sweep: the next street waits on it (HOLDEM_STREET_MS).
+const SWEEP_MS = 600;
 /** When a street's bets, collected once the last one lands, are all in the pot. */
-export const POT_GATHERED_MS = COLLECT_DELAY_MS + CHIP_MS.sweep;
+export const POT_GATHERED_MS = COLLECT_DELAY_MS + SWEEP_MS;
 
 export const POT_CHIPS = "[data-pot-chips]";
 // The player's avatar, as at blackjack: bets leave from it and winnings fly into it.
@@ -40,7 +42,7 @@ const toFlight = (
   amount,
   from: kind === "bet" ? stackSelector(seat) : betSelector(seat),
   to: kind === "bet" ? betSelector(seat) : stackSelector(seat),
-  ms: kind === "bet" ? CHIP_MS.place : CHIP_MS.sweep,
+  ms: kind === "bet" ? CHIP_MS.place : SWEEP_MS,
   // A bet and bets into the pot land on a stack; a return drops into its player.
   vanish: true,
   settle: kind !== "return",
@@ -71,6 +73,8 @@ export function usePotChips(
   mySeat: number | null,
   /** The most pot stacks there's room for. */
   most: number,
+  /** When the view undoes a move shown early, the server's table before it: that move's chips go back without a flight. */
+  correctedFrom: HoldemTableView | null,
 ) {
   const [prev, setPrev] = useState({ view, id: 0 });
   // In the air, and waiting for the last bet to land.
@@ -97,7 +101,7 @@ export function usePotChips(
     const keep = live && prev.view?.hand?.button === view?.hand?.button;
     const moves =
       live && prev.view && view && !reducedMotion()
-        ? chipMoves(prev.view, view)
+        ? chipMoves(correctedFrom ?? prev.view, view)
         : [];
     const nextPiles = new Map(keep ? piles : []);
     const betRise = new Map<number, number>();
@@ -183,7 +187,13 @@ export function usePotChips(
     });
     const bets = launched.filter((m) => m.kind === "bet");
     const rest = launched.filter((m) => m.kind !== "bet");
-    if (bets.length || !keep) setMoving(keep ? [...moving, ...bets] : bets);
+    if (correctedFrom)
+      setMoving([
+        ...moving.filter((m) => m.kind !== "bet" || m.seat !== mySeat),
+        ...bets,
+      ]);
+    else if (bets.length || !keep)
+      setMoving(keep ? [...moving, ...bets] : bets);
     if (rest.length || !keep) setQueued(keep ? [...queued, ...rest] : rest);
   }
 
