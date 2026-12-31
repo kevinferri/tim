@@ -66,8 +66,10 @@ export function useTable<View extends TableViewBase, Action>(
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   // What my last action can change; another player's move leaves it alone, so it doesn't unlock.
   const actedOn = useRef<string | null>(null);
-  // The action whose predicted result is showing.
-  const predicted = useRef<Action | null>(null);
+  // The action whose predicted result is showing, and that result.
+  const predicted = useRef<{ action: Action; view: View } | null>(null);
+  // The last snapshot that undid a prediction instead of confirming it.
+  const [corrected, setCorrected] = useState<View | null>(null);
   const settle = useCallback(() => {
     if (pending.current) clearTimeout(pending.current);
     pending.current = null;
@@ -85,7 +87,7 @@ export function useTable<View extends TableViewBase, Action>(
     setView(next);
     setDeadline(deadline);
   }, []);
-  /** Shows what the action would do to the last snapshot; false if that can't be told. */
+  /** Shows what the action does to the last snapshot, until the server answers; false if that can't be told. */
   const showPredicted = useCallback(
     (action: Action) => {
       const from = lastView.current;
@@ -93,6 +95,7 @@ export function useTable<View extends TableViewBase, Action>(
         from?.seats.findIndex((s) => s?.occupant.userId === self.id) ?? -1;
       const next = from && seat !== -1 ? predict?.(from, seat, action) : null;
       if (!next) return false;
+      predicted.current = { action, view: next };
       show(next, next.msLeft === null ? null : performance.now() + next.msLeft);
       return true;
     },
@@ -100,7 +103,10 @@ export function useTable<View extends TableViewBase, Action>(
   );
   /** The action didn't go through: back to the server's table. */
   const abandon = useCallback(() => {
-    if (predicted.current) show(lastView.current, lastDeadline.current);
+    if (predicted.current) {
+      setCorrected(lastView.current);
+      show(lastView.current, lastDeadline.current);
+    }
     settle();
   }, [settle, show]);
 
@@ -147,7 +153,13 @@ export function useTable<View extends TableViewBase, Action>(
     if (!isThisTable(next)) return;
     const mine = next.seats.find((s) => s?.occupant.userId === self.id);
     const key = JSON.stringify([mine, next.phase, next.turn]);
-    if (key !== actedOn.current) settle();
+    if (key !== actedOn.current) {
+      // Not what I predicted, e.g. my clock ran out first.
+      const { turn } = predicted.current?.view ?? next;
+      if (JSON.stringify(turn) !== JSON.stringify(next.turn))
+        setCorrected(next);
+      settle();
+    }
     actedOn.current = key;
     onPresence({
       type: "state",
@@ -160,8 +172,10 @@ export function useTable<View extends TableViewBase, Action>(
     lastDeadline.current =
       next.msLeft === null ? null : performance.now() + next.msLeft;
     // Sent before the server got my action (someone sat down, say): keep my move on top of it.
-    if (!predicted.current || !showPredicted(predicted.current))
+    if (!predicted.current || !showPredicted(predicted.current.action)) {
+      predicted.current = null;
       show(next, lastDeadline.current);
+    }
     setStatus("live");
   });
 
@@ -195,12 +209,13 @@ export function useTable<View extends TableViewBase, Action>(
 
   const act = useCallback(
     (action: Action) => {
-      if (pending.current) return;
-      pending.current = setTimeout(abandon, ACTION_TIMEOUT_MS);
+      if (pending.current || predicted.current) return;
       socket.emit(SocketEvent.TableAction, { circleId, game, action });
-      if (showPredicted(action)) predicted.current = action;
+      // A shown move has no controls to unlock, and undoing it early would play it twice when a slow answer comes.
+      if (!showPredicted(action))
+        pending.current = setTimeout(settle, ACTION_TIMEOUT_MS);
     },
-    [socket, circleId, game, abandon, showPredicted],
+    [socket, circleId, game, settle, showPredicted],
   );
 
   const mySeat = view
@@ -211,6 +226,8 @@ export function useTable<View extends TableViewBase, Action>(
     view,
     status,
     deadline,
+    /** This view undoes a move shown early: a jump, not something a player did. */
+    corrected: view !== null && view === corrected,
     notice,
     restartedFrom: notice === "restarted" ? restartedFrom : null,
     mySeat: mySeat === -1 ? null : mySeat,

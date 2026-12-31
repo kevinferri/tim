@@ -138,16 +138,26 @@ export function TexasHoldemTable({
 function LiveTable(circle: TableCircle) {
   const { circleId } = circle;
   const queryClient = useQueryClient();
-  const { view, status, deadline, notice, mySeat, selfId, sit, stand, act } =
-    useTable<HoldemTableView, HoldemTableAction>(
-      { circleId, game: "texas-holdem" },
-      predictAction,
-    );
+  const {
+    view,
+    status,
+    deadline,
+    corrected,
+    notice,
+    mySeat,
+    selfId,
+    sit,
+    stand,
+    act,
+  } = useTable<HoldemTableView, HoldemTableAction>(
+    { circleId, game: "texas-holdem" },
+    predictAction,
+  );
   const chat = useTableChat({ circleId, game: "texas-holdem" });
   const chatBubbles = useChatBubbles(chat.latest);
   const tableChat = { ...chat, selfId, disabled: status !== "live" };
   const live = status === "live";
-  const bubbles = useHandEvents(view, live, mySeat);
+  const bubbles = useHandEvents(view, live, mySeat, corrected);
 
   const hand = view?.hand ?? null;
   // One hand runs straight into the next, and the button moves with each one.
@@ -172,7 +182,7 @@ function LiveTable(circle: TableCircle) {
         : POT_STACKS,
     [felt, wide, opponents, cardSize],
   );
-  const potChips = usePotChips(view, live, mySeat, potRoom);
+  const potChips = usePotChips(view, live, mySeat, potRoom, corrected);
   const payout = usePayout(view, live, mySeat, potChips.allChips);
 
   // At a showdown the hands turn over first; the winner, their five and the losers' dimming come a beat later.
