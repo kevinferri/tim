@@ -364,8 +364,19 @@ export const circleModel = {
     if (!circle) return { error: "invalid-invite" };
     if (circle.isMember) return { error: "already-member" };
 
-    const data = await connectMember({ inviteToken: token }, user.id);
-    return { data, changedMember: user };
+    try {
+      const data = await connectMember({ inviteToken: token }, user.id);
+      return { data, changedMember: user };
+    } catch (err) {
+      // P2016, not P2025, when the circle is missing from a nested connect: the link was reset since the check above.
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2016"
+      ) {
+        return { error: "invalid-invite" };
+      }
+      throw err;
+    }
   },
 
   async removeMember({

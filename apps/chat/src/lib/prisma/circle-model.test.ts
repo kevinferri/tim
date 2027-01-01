@@ -1,5 +1,6 @@
-import { beforeEach, describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { prismaClient, resetDb } from "@/test/db";
+import { circleModel } from "./circle-model";
 
 beforeEach(resetDb);
 
@@ -451,6 +452,32 @@ describe("circle invites", () => {
     });
     expect(await rejoin()).toEqual({ error: "invalid-invite" });
     expect(await memberIds(circle.id)).toEqual([owner.id]);
+  });
+
+  it("treats a link that's reset mid-join as dead", async () => {
+    const { owner, circle } = await createCircleWithMember();
+    const joiner = await createUser();
+    // The check passes, then the token is gone by the time of the update.
+    const check = vi.spyOn(circleModel, "getByInviteToken").mockResolvedValue({
+      id: circle.id,
+      name: circle.name,
+      imageUrl: null,
+      isMember: false,
+      memberCount: 2,
+    });
+
+    try {
+      expect(
+        await circleModel.joinByInviteToken({
+          userId: joiner.id,
+          token: crypto.randomUUID(),
+        }),
+      ).toEqual({ error: "invalid-invite" });
+    } finally {
+      check.mockRestore();
+    }
+    expect(await memberIds(circle.id)).toContain(owner.id);
+    expect(await memberIds(circle.id)).not.toContain(joiner.id);
   });
 
   it("never returns the token with a membership change", async () => {
