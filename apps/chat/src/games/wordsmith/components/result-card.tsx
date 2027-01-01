@@ -33,6 +33,8 @@ export function ResultCard({ event }: { event: WordsmithFinishedEvent }) {
       action={isToday ? "See results" : "Open Wordsmith"}
       href={circlePath}
       onClick={(e) => {
+        // Opening a new tab or window: leave this one alone.
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         openWordsmith(isToday ? "results" : "play", circleId);
         // Already in this circle: stay on the current topic.
         if (pathname.startsWith(`${circlePath}/`)) e.preventDefault();
