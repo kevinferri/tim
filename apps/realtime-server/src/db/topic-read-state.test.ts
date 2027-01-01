@@ -66,6 +66,24 @@ describe("markTopicRead", () => {
     expect(await pgClient("topic_read_states").where({ topicId })).toEqual([]);
   });
 
+  it("waits for a removal in progress, then writes nothing", async () => {
+    const userId = await createUser();
+    const circleId = await createCircle(userId);
+    const topicId = await createTopic(userId, circleId);
+
+    const removal = await pgClient.transaction();
+    await removal("_circleMembershipsForUser")
+      .where({ A: circleId, B: userId })
+      .delete();
+    await removal("topic_read_states").where({ userId, topicId }).delete();
+    const marking = markTopicRead({ userId, topicId });
+    await new Promise((r) => setTimeout(r, 100));
+    await removal.commit();
+
+    await expect(marking).resolves.toBe(false);
+    expect(await pgClient("topic_read_states").where({ topicId })).toEqual([]);
+  });
+
   it("returns false instead of throwing when the topic no longer exists", async () => {
     const userId = await createUser();
 

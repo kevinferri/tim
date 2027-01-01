@@ -11,12 +11,14 @@ export async function markTopicRead({
   topicId,
 }: TopicReadStateArgs): Promise<boolean> {
   try {
+    // The lock makes a removal in progress finish first, so this can't write a row it just missed.
     const { rowCount } = await pgClient.raw(
       `INSERT INTO "topic_read_states" ("topicId", "userId", "lastReadAt")
        SELECT t."id", m."B", now()
        FROM "topics" t
        JOIN "_circleMembershipsForUser" m ON m."A" = t."circleId"
        WHERE t."id" = ? AND m."B" = ?
+       FOR KEY SHARE OF m
        ON CONFLICT ("userId", "topicId") DO UPDATE SET "lastReadAt" = now()`,
       [topicId, userId],
     );

@@ -2,8 +2,10 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import { createMockSocket, createMockServer } from "../test/socket-mocks";
 import { handleUpsertedCircle, handleDeletedCircle } from "./circles";
 import { SocketEvent } from "@tim/socket-types";
+import { isUserInCircle } from "../db/circles";
 import { evictFromCircle } from "../lib/evict-from-circle";
 
+vi.mock("../db/circles", () => ({ isUserInCircle: vi.fn() }));
 vi.mock("../lib/evict-from-circle", () => ({ evictFromCircle: vi.fn() }));
 
 beforeEach(() => {
@@ -38,6 +40,36 @@ describe("handleUpsertedCircle", () => {
       circleId: "c1",
       userId: "u1",
     });
+  });
+});
+
+describe("handleUpsertedCircle removals", () => {
+  const payload = { id: "c1", prevMembers: ["u1", "u2"], members: ["u2"] };
+
+  async function send() {
+    const socket = createMockSocket();
+    const server = createMockServer();
+    handleUpsertedCircle({ socket: socket as any, server: server as any });
+    await socket.trigger(SocketEvent.UpsertedCircle, payload);
+    return server;
+  }
+
+  it("doesn't tell or evict someone who is still a member", async () => {
+    vi.mocked(isUserInCircle).mockResolvedValueOnce(true);
+    const server = await send();
+
+    expect(server.to.mock.calls).toEqual([["user::u2"]]);
+    expect(evictFromCircle).not.toHaveBeenCalled();
+  });
+
+  it("still tells current members when the check fails, without throwing", async () => {
+    vi.mocked(isUserInCircle).mockRejectedValueOnce(new Error("db down"));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const server = await send();
+
+    expect(server.to.mock.calls).toEqual([["user::u2"]]);
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 });
 
