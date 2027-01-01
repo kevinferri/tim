@@ -34,9 +34,8 @@ export function JoinCircle({ token, name, imageUrl, memberCount }: Props) {
       const resp = await joinCircle({ token });
 
       if (resp.error !== undefined) {
-        // The page knows what to show for a dead link or someone who's already in.
-        router.refresh();
-        setIsJoining(false);
+        // The page handles a dead link or an existing member. Not router.refresh(): only a full load joins the circle's live room.
+        window.location.reload();
         return;
       }
 
