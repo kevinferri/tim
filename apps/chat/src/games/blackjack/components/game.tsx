@@ -26,18 +26,15 @@ export const blackjackGame: GameDefinition = {
     />
   ),
   TitleSuffix: () => <CasinoTitleSuffix game={BLACKJACK_GAME_ID} />,
+  EventCard: ({ event }) => (
+    <TableInvite
+      table={{ circleId: event.circleId, game: BLACKJACK_GAME_ID }}
+      copy="Sat at the blackjack table"
+      Icon={BlackjackIcon}
+    />
+  ),
   command: {
     name: CommandName.Blackjack,
     run: (prompt) => runCasinoCommand(BLACKJACK_GAME_ID, prompt),
   },
 };
-
-export function BlackjackInvite({ circleId }: { circleId: string }) {
-  return (
-    <TableInvite
-      table={{ circleId, game: BLACKJACK_GAME_ID }}
-      copy="Sat at the blackjack table"
-      Icon={BlackjackIcon}
-    />
-  );
-}

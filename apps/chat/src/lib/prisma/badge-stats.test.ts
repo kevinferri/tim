@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { beforeEach, describe, it, expect } from "vitest";
 import { prismaClient, resetDb } from "@/test/db";
 import { getMemberStats } from "./badge-stats";
+import type { GameEvent } from "@tim/game-events";
 
 beforeEach(resetDb);
 
@@ -35,6 +36,7 @@ function message(
   extra: Partial<{
     command: string;
     mediaUrl: string;
+    gameEvent: GameEvent;
     replyToId: string;
     createdAt: Date;
   }> = {},
@@ -54,11 +56,6 @@ describe("getMemberStats", () => {
     await message(a.id, topic.id, { command: "roll" });
     await message(a.id, topic.id, { command: "roll" });
     await message(b.id, topic.id, { command: "giphy" });
-    // A casino sit-down invite: written by the server, so not a command use.
-    await message(a.id, topic.id, {
-      command: "blackjack",
-      mediaUrl: `/circles/${topic.circleId}/casino/blackjack`,
-    });
 
     const popular = await message(a.id, topic.id);
     const other = await message(a.id, topic.id);
@@ -112,15 +109,14 @@ describe("getMemberStats", () => {
   });
 });
 
-describe("getMemberStats with casino sit-down invites", () => {
-  it("doesn't count them as messages, active days or commands", async () => {
+describe("getMemberStats with game events", () => {
+  it("doesn't count them as messages or active days", async () => {
     const me = await createUser();
     const topic = await createTopic(me.id);
     const day = 24 * 60 * 60 * 1000;
     const sitDown = (createdAt: Date) =>
       message(me.id, topic.id, {
-        command: "blackjack",
-        mediaUrl: `/circles/${topic.circleId}/casino/blackjack`,
+        gameEvent: { type: "sat", game: "blackjack", circleId: topic.circleId },
         createdAt,
       });
 

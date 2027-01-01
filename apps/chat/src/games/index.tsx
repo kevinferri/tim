@@ -2,6 +2,7 @@
 
 // Registers games with the Game room. The only place that knows every game.
 import type { ParsedCommand } from "@tim/commands";
+import type { GameEvent } from "@tim/game-events";
 import {
   GameRoomButton as GameRoomButtonBase,
   GameRoomSheet,
@@ -26,6 +27,12 @@ export function runGameCommand(
 ): boolean {
   const game = GAMES.find((g) => g.command?.name === parsed.name);
   return game?.command?.run(parsed.prompt, circleId) ?? false;
+}
+
+/** The body of a message a game posted. */
+export function GameEventCard({ event }: { event: GameEvent }) {
+  const Card = GAMES.find((g) => g.id === event.game)?.EventCard;
+  return Card ? <Card event={event} /> : null;
 }
 
 /** Copy for every game's circle-level notifications, keyed by NotificationType. */

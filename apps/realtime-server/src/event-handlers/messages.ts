@@ -84,6 +84,7 @@ export function handleSendMessage({ socket, server }: HandlerArgs) {
             : "",
           mediaUrl: replyToMessage.mediaUrl,
           command: replyToMessage.command,
+          gameEvent: replyToMessage.gameEvent,
           sentBy: {
             id: replyToMessage.userId,
             name: replyToMessage.name,
@@ -163,8 +164,8 @@ export function handleEditMessage({ socket, server }: HandlerArgs) {
         messageId: payload.messageId,
         userId: socket.data.user.id,
       });
-      // Command messages aren't editable; the client only hides the button.
-      if (!existing || existing.command) return;
+      // Command and game messages aren't editable; the client only hides the button.
+      if (!existing || existing.command || existing.gameEvent) return;
 
       const editiedMessage = await editMessage({
         userId: socket.data.user.id,

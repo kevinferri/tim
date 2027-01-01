@@ -17,6 +17,7 @@ export const DEFAULT_MESSAGE_SELECT = {
   topicId: true,
   mediaUrl: true,
   command: true,
+  gameEvent: true,
   replyToId: true,
   threadRootId: true,
   highlights: {
@@ -49,6 +50,7 @@ export const DEFAULT_MESSAGE_SELECT = {
       text: true,
       mediaUrl: true,
       command: true,
+      gameEvent: true,
       createdAt: true,
       sentBy: {
         select: {

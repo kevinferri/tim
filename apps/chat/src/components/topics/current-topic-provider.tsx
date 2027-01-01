@@ -199,6 +199,7 @@ export type ReplyingToMessage = {
   text: string;
   mediaUrl?: string | null;
   command?: string | null;
+  gameEvent?: unknown;
   senderName: string;
   senderId: string;
 };

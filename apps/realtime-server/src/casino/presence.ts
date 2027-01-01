@@ -1,25 +1,13 @@
 import { TableGame, casinoStatus, isCasinoStatus } from "@tim/casino";
-import { CommandName } from "@tim/commands";
 import { SocketEvent } from "@tim/socket-types";
-import { getCircleIdsForUser, getDefaultTopicId } from "../db/circles";
-import { writeMessage } from "../db/messages";
+import { getCircleIdsForUser } from "../db/circles";
 import { UserStatus, getUserStatus, setUserStatus } from "../db/users";
-import { decrypt } from "../lib/encryption";
+import { postGameEvent } from "../lib/game-events";
 import { AppServer, SocketUser } from "../lib/socket";
 import { RoomType, toRoomKey } from "../event-handlers/rooms";
 
 /** A sit this soon after leaving a seat or their last hand is the same session, so no new invite. */
 export const SESSION_GAP_MS = 5 * 60 * 1000;
-
-// The command whose result renderer draws the game's table invite.
-const GAME_COMMANDS: Record<TableGame, CommandName> = {
-  blackjack: CommandName.Blackjack,
-  "texas-holdem": CommandName.Holdem,
-};
-
-/** Stored as a sit-down message's mediaUrl; the chat app draws the table invite from it. */
-export const tablePath = (circleId: string, game: TableGame) =>
-  `/circles/${encodeURIComponent(circleId)}/casino/${game}`;
 
 /** Told when players sit and stand, so the rest of the circle hears about it. */
 export interface TablePresence {
@@ -120,26 +108,11 @@ export function createTablePresence(now = () => Date.now()): TablePresence {
     const stoodAt = lastStood.get(`${circleId}:${user.id}`);
     if (stoodAt !== undefined && now() - stoodAt < SESSION_GAP_MS) return;
 
-    const topicId = await getDefaultTopicId({ circleId });
-    if (!topicId) return;
-    const saved = await writeMessage({
-      userId: user.id,
-      topicId,
-      // No text: the chat app draws the whole invite from mediaUrl.
-      text: "",
-      mediaUrl: tablePath(circleId, game),
-      command: GAME_COMMANDS[game],
+    await postGameEvent({
+      server,
+      user,
+      event: { type: "sat", game, circleId },
     });
-    server
-      .to(toRoomKey({ id: circleId, roomType: RoomType.Circle }))
-      .emit(SocketEvent.SendMessage, {
-        ...saved,
-        circleId,
-        text: decrypt(saved.text, saved.id),
-        sentBy: user,
-        createdAt: saved.createdAt ?? new Date(),
-        highlights: [],
-      });
   };
 
   /** Left one table but still at another: the status names a game they're still playing. */

@@ -26,18 +26,15 @@ export const texasHoldemGame: GameDefinition = {
     />
   ),
   TitleSuffix: () => <CasinoTitleSuffix game={TEXAS_HOLDEM_GAME_ID} />,
+  EventCard: ({ event }) => (
+    <TableInvite
+      table={{ circleId: event.circleId, game: TEXAS_HOLDEM_GAME_ID }}
+      copy="Sat at the hold ’em table"
+      Icon={TexasHoldemIcon}
+    />
+  ),
   command: {
     name: CommandName.Holdem,
     run: (prompt) => runCasinoCommand(TEXAS_HOLDEM_GAME_ID, prompt),
   },
 };
-
-export function TexasHoldemInvite({ circleId }: { circleId: string }) {
-  return (
-    <TableInvite
-      table={{ circleId, game: TEXAS_HOLDEM_GAME_ID }}
-      copy="Sat at the hold ’em table"
-      Icon={TexasHoldemIcon}
-    />
-  );
-}

@@ -127,7 +127,7 @@ model Message {
   // CommandName (canonical, so /yt is "youtube") the message was sent with; null for plain messages.
   // Lives outside `text` because that's encrypted at rest and can't be queried.
   command      String?
-  // What a game posted, for messages a game sends as the player; null for everything else.
+  // GameEvent from @tim/game-events, for messages a game posts as the player; null for everything else.
   gameEvent    Json?
 
   // Relations

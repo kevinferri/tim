@@ -502,10 +502,13 @@ describe("handleEditMessage", () => {
     expect(server.emit).not.toHaveBeenCalled();
   });
 
-  it("refuses to edit a command message", async () => {
+  it.each([
+    ["command", { command: "roll" }],
+    ["game", { gameEvent: { type: "sat", game: "blackjack", circleId: "c" } }],
+  ])("refuses to edit a %s message", async (_, fields) => {
     vi.mocked(getMessageForUser).mockResolvedValue({
       id: "msg-1",
-      command: "roll",
+      ...fields,
     } as any);
 
     const socket = createMockSocket({ id: "user-1" });

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Cross2Icon } from "@radix-ui/react-icons";
 import { toCommandName } from "@tim/commands";
+import { describeGameEvent, parseGameEvent } from "@tim/game-events";
 import { isResultCommand } from "@/components/topics/message-attachment";
 import { Button } from "@/components/ui/button";
 import { ReplyIcon } from "@/components/icons/reply-icon";
@@ -15,6 +16,7 @@ type Props = {
   text: string;
   mediaUrl?: string | null;
   command?: string | null;
+  gameEvent?: unknown;
   onCancel?: () => void;
   onClick?: () => void;
   className?: string;
@@ -44,11 +46,14 @@ export function ReplyPreview({
   text,
   mediaUrl,
   command,
+  gameEvent,
   onCancel,
   onClick,
   className,
 }: Props) {
   const [thumbnailFailed, setThumbnailFailed] = useState(false);
+  const event = parseGameEvent(gameEvent);
+  const quote = text || (event && describeGameEvent(event));
   const thumbnail = getThumbnail(command, mediaUrl);
   const showThumbnail = !!thumbnail && !thumbnailFailed;
 
@@ -80,10 +85,10 @@ export function ReplyPreview({
         <span className="font-medium text-foreground/70 group-hover:text-foreground">
           {senderName}
         </span>
-        {text ? (
+        {quote ? (
           <span className="line-clamp-1 break-words text-muted-foreground group-hover:text-foreground">
             {" "}
-            {text}
+            {quote}
           </span>
         ) : null}
       </div>

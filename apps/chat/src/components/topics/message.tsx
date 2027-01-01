@@ -34,7 +34,9 @@ import {
 } from "@/components/topics/message-utils";
 import { MessageSentAt } from "@/components/topics/message-sent-at";
 import { renderCommandResult } from "@/components/topics/message-attachment";
+import { GameEventCard } from "@/games";
 import { parseCommand, toCommandName } from "@tim/commands";
+import { parseGameEvent } from "@tim/game-events";
 import { useCanHover } from "@/lib/hooks/use-can-hover";
 import {
   MessageSurface,
@@ -60,6 +62,7 @@ export type MessageData = {
   text?: string;
   mediaUrl?: string | null;
   command?: string | null;
+  gameEvent?: unknown;
   createdAt?: Date;
   replyToId?: string | null;
   threadRootId?: string | null;
@@ -82,6 +85,7 @@ export type MessageData = {
     text?: string;
     mediaUrl?: string | null;
     command?: string | null;
+    gameEvent?: unknown;
     sentBy?: { id: string; name: string | null; displayName: string };
   } | null;
   [key: string]: any;
@@ -154,7 +158,8 @@ const MessageComponent = (props: MessageProps) => {
     () => (commandName ? (parseCommand(props.text ?? "")?.prompt ?? "") : ""),
     [commandName, props.text],
   );
-  const ownActions = getOwnMessageActions(commandName, props.mediaUrl);
+  const gameEvent = parseGameEvent(props.gameEvent);
+  const ownActions = getOwnMessageActions(props);
 
   const links = useMemo(
     () => getLinksFromMessage(props.text ?? undefined),
@@ -238,6 +243,7 @@ const MessageComponent = (props: MessageProps) => {
       text: props.text ?? "",
       mediaUrl: props.mediaUrl,
       command: props.command,
+      gameEvent: props.gameEvent,
       senderName: props.sentBy.displayName,
       senderId: props.sentBy.id,
     });
@@ -357,8 +363,7 @@ const MessageComponent = (props: MessageProps) => {
                   // the scroll viewport -- so pin it flush to the top edge.
                   className={isFirstMessage ? "top-0" : ""}
                   messageId={props.id!}
-                  command={commandName}
-                  mediaUrl={props.mediaUrl ?? ""}
+                  {...ownActions}
                   isShufflingGif={isShufflingGif}
                   highlightedBySelf={highlightedBySelf}
                   onHighlight={handleToggleHighlight}
@@ -376,6 +381,7 @@ const MessageComponent = (props: MessageProps) => {
                   text={props.replyTo.text ?? ""}
                   mediaUrl={props.replyTo.mediaUrl}
                   command={props.replyTo.command}
+                  gameEvent={props.replyTo.gameEvent}
                   onClick={() => {
                     // From the transcript, the thread is the better destination:
                     // it renders the quoted message's root at the top, so it
@@ -411,6 +417,8 @@ const MessageComponent = (props: MessageProps) => {
                   isNewestMessage={isNewestMessage}
                 />
               )}
+
+              {gameEvent && <GameEventCard event={gameEvent} />}
 
               {props.mediaUrl &&
                 (renderCommandResult(commandName, {
