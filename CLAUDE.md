@@ -69,7 +69,7 @@ See it through review without being asked:
 2. Check each review comment against the code before changing anything, including whether its suggested fix is right. Design notes count, even when the verdict is "No bugs found".
 3. Fix what's real, run the checks above, and push. Update the PR description if the fix makes it wrong.
 4. Reply to each comment with what changed, or why nothing did. Resolve a thread only once it's fixed.
-5. Repeat until the latest review has nothing unanswered.
+5. Repeat until the latest review has nothing unanswered. A note that repeats one already fixed or declined counts as answered. After 3 rounds of fixes, stop and ask the user whether to continue.
 
 Ask the user about judgement calls: scope, product behavior, or a fix that would outgrow the PR. Never merge or turn on auto-merge.
 
