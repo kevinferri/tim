@@ -4,6 +4,10 @@ import { useState } from "react";
 
 import { addCircleMember, removeCircleMember } from "@/actions/circles";
 import { useSelf } from "@/components/auth/self-provider";
+import {
+  MemberChange,
+  toMemberChangePayload,
+} from "@/components/circles/member-change-payload";
 import { SocketEvent, useSocketEmit } from "@/components/socket/use-socket";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,10 +29,6 @@ type Props = {
   creatorId: string;
   members: CircleMemberSummary[];
 };
-
-type MemberChange = Awaited<
-  ReturnType<typeof addCircleMember | typeof removeCircleMember>
->;
 
 const ERRORS: Record<NonNullable<MemberChange["error"]>, string> = {
   "invalid-email": "Enter a valid email address.",
@@ -74,21 +74,7 @@ export function CircleMembersPanel({ circleId, creatorId, members }: Props) {
         return true;
       }
 
-      const memberIds = resp.data.members.map(({ id }) => id);
-      const changedId = resp.changedMember.id;
-
-      upsertedCircle.emit({
-        id: resp.data.id,
-        name: resp.data.name,
-        createdBy: resp.data.createdBy,
-        prevMembers:
-          verb === "Added"
-            ? memberIds.filter((id) => id !== changedId)
-            : [...memberIds, changedId],
-        members: memberIds,
-        defaultTopicId: resp.data.defaultTopicId,
-        isEdit: true,
-      });
+      upsertedCircle.emit(toMemberChangePayload(resp, verb));
       refresh();
       setResult({
         text: `${verb} ${resp.changedMember.displayName}.`,
