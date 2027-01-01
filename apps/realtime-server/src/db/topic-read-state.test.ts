@@ -20,6 +20,10 @@ async function createCircle(userId: string) {
   const [circle] = await pgClient("circles")
     .insert({ id: crypto.randomUUID(), name: "Test Circle", userId })
     .returning(["id"]);
+  await pgClient("_circleMembershipsForUser").insert({
+    A: circle.id,
+    B: userId,
+  });
   return circle.id as string;
 }
 
@@ -49,6 +53,17 @@ describe("markTopicRead", () => {
     expect(rows[0].lastReadAt.getTime()).toBeGreaterThan(
       first.lastReadAt.getTime(),
     );
+  });
+
+  it("writes nothing for someone who isn't in the circle", async () => {
+    const owner = await createUser();
+    const topicId = await createTopic(owner, await createCircle(owner));
+    const removed = await createUser();
+
+    await expect(markTopicRead({ userId: removed, topicId })).resolves.toBe(
+      false,
+    );
+    expect(await pgClient("topic_read_states").where({ topicId })).toEqual([]);
   });
 
   it("returns false instead of throwing when the topic no longer exists", async () => {
