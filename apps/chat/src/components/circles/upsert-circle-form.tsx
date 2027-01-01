@@ -38,6 +38,7 @@ import {
 } from "@/components/circles/circle-members-panel";
 import { CircleDialogFooter } from "@/components/circles/circle-dialog-footer";
 import { DeleteCirclePanel } from "@/components/circles/delete-circle-panel";
+import { LeaveCirclePanel } from "@/components/circles/leave-circle-panel";
 import {
   CircleSettingsTab,
   useCircleSettings,
@@ -309,11 +310,9 @@ export const UpsertCircleForm = ({ trigger, existingCircle }: Props) => {
                 <TabsTrigger value="members" className="flex-1">
                   Members ({existingCircle.members.length})
                 </TabsTrigger>
-                {isCreator && (
-                  <TabsTrigger value="danger" className="flex-1">
-                    Danger zone
-                  </TabsTrigger>
-                )}
+                <TabsTrigger value="danger" className="flex-1">
+                  Danger zone
+                </TabsTrigger>
               </TabsList>
               {/* Stays mounted so unsaved edits survive a look at another tab. */}
               <TabsContent value="general" forceMount className={TAB_CONTENT}>
@@ -334,15 +333,21 @@ export const UpsertCircleForm = ({ trigger, existingCircle }: Props) => {
                   members={existingCircle.members}
                 />
               </TabsContent>
-              {isCreator && (
-                <TabsContent value="danger" className={TAB_CONTENT}>
+              <TabsContent value="danger" className={TAB_CONTENT}>
+                {isCreator ? (
                   <DeleteCirclePanel
                     circleId={existingCircle.id}
                     circleName={existingCircle.name}
                     onDeleted={() => setOpen(false)}
                   />
-                </TabsContent>
-              )}
+                ) : (
+                  <LeaveCirclePanel
+                    circleId={existingCircle.id}
+                    circleName={existingCircle.name}
+                    onLeft={() => setOpen(false)}
+                  />
+                )}
+              </TabsContent>
             </Tabs>
           ) : (
             detailsForm

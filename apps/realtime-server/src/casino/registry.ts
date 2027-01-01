@@ -118,6 +118,12 @@ export class CasinoRegistry {
     }
   }
 
+  removeSocketFromCircle(socketId: string, circleId: string) {
+    for (const table of [...this.tables.values()]) {
+      if (table.circleId === circleId) table.removeWatcher(socketId);
+    }
+  }
+
   /** Cancels every round in progress and waits (capped) for settle and chat writes already started and statuses to come back. */
   async shutdown(capMs = 5_000) {
     this.closing = true;

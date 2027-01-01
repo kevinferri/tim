@@ -1,5 +1,6 @@
 import { SocketEvent, HandlerArgs } from "./main";
 import { RoomType, toRoomKey } from "./rooms";
+import { evictFromCircle } from "../lib/evict-from-circle";
 
 export function handleUpsertedCircle({ socket, server }: HandlerArgs) {
   socket.on(SocketEvent.UpsertedCircle, async (payload) => {
@@ -13,6 +14,13 @@ export function handleUpsertedCircle({ socket, server }: HandlerArgs) {
 
       server.to(roomKey).emit(SocketEvent.UpsertedCircle, payload);
     });
+
+    const removed = members.filter((id) => !payload.members.includes(id));
+    await Promise.all(
+      removed.map((userId: string) =>
+        evictFromCircle({ server, circleId: payload.id, userId }),
+      ),
+    );
   });
 }
 

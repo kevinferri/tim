@@ -194,6 +194,9 @@ export function handleLeaveRoom({ socket, server }: HandlerArgs) {
       const { id, roomType } = payload;
       const roomKey = toRoomKey({ id, roomType });
 
+      // Someone just removed from the circle is already out; marking read would bring back the read state removal deleted.
+      if (!socket.rooms.has(roomKey)) return;
+
       socket.leave(roomKey);
 
       if (roomType === RoomType.Topic) {

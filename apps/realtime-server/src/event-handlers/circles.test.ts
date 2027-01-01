@@ -2,6 +2,9 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import { createMockSocket, createMockServer } from "../test/socket-mocks";
 import { handleUpsertedCircle, handleDeletedCircle } from "./circles";
 import { SocketEvent } from "@tim/socket-types";
+import { evictFromCircle } from "../lib/evict-from-circle";
+
+vi.mock("../lib/evict-from-circle", () => ({ evictFromCircle: vi.fn() }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -13,7 +16,11 @@ describe("handleUpsertedCircle", () => {
     const server = createMockServer();
     handleUpsertedCircle({ socket: socket as any, server: server as any });
 
-    const payload = { prevMembers: ["u1", "u2"], members: ["u2", "u3"] };
+    const payload = {
+      id: "c1",
+      prevMembers: ["u1", "u2"],
+      members: ["u2", "u3"],
+    };
     await socket.trigger(SocketEvent.UpsertedCircle, payload);
 
     expect(server.to).toHaveBeenCalledTimes(3);
@@ -25,6 +32,12 @@ describe("handleUpsertedCircle", () => {
       SocketEvent.UpsertedCircle,
       payload,
     );
+    expect(evictFromCircle).toHaveBeenCalledTimes(1);
+    expect(evictFromCircle).toHaveBeenCalledWith({
+      server,
+      circleId: "c1",
+      userId: "u1",
+    });
   });
 });
 

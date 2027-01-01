@@ -38,6 +38,16 @@ describe("toMemberChangePayload", () => {
     expect(payload.members).toEqual(["owner", "other"]);
   });
 
+  it("tells someone leaving apart from being removed", () => {
+    const left = toMemberChangePayload(change(["owner"], "ada"), "Left");
+
+    expect(left.prevMembers).toEqual(["owner", "ada"]);
+    expect(left.hasLeft).toBe(true);
+    expect(
+      toMemberChangePayload(change(["owner"], "ada"), "Removed").hasLeft,
+    ).toBe(false);
+  });
+
   it("is marked as an edit and carries the circle's details", () => {
     expect(
       toMemberChangePayload(change(["owner", "ada"], "ada"), "Added"),

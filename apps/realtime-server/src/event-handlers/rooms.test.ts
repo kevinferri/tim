@@ -259,6 +259,7 @@ describe("join/leave ordering", () => {
     } as any);
 
     const socket = createMockSocket({ id: "user-1" });
+    socket.rooms.add("topic::topic-a");
     const server = createMockServer();
     handleJoinRoom({ socket: socket as any, server: server as any });
     handleLeaveRoom({ socket: socket as any, server: server as any });
@@ -287,6 +288,7 @@ describe("handleLeaveRoom", () => {
     } as any);
 
     const socket = createMockSocket({ id: "user-1" });
+    socket.rooms.add("topic::topic-1");
     const server = createMockServer();
     handleLeaveRoom({ socket: socket as any, server: server as any });
 
@@ -300,6 +302,20 @@ describe("handleLeaveRoom", () => {
       userId: "user-1",
       topicId: "topic-1",
     });
+  });
+
+  it("does nothing for a room the socket isn't in", async () => {
+    const socket = createMockSocket({ id: "user-1" });
+    const server = createMockServer();
+    handleLeaveRoom({ socket: socket as any, server: server as any });
+
+    await socket.trigger(SocketEvent.LeaveRoom, {
+      id: "topic-1",
+      roomType: RoomType.Topic,
+    });
+
+    expect(markTopicRead).not.toHaveBeenCalled();
+    expect(server.emit).not.toHaveBeenCalled();
   });
 
   it("logs unexpected mark-read failures instead of swallowing them", async () => {
@@ -320,6 +336,7 @@ describe("handleLeaveRoom", () => {
 
   it("leaving a circle room emits UserLeftCircle without a DB call", async () => {
     const socket = createMockSocket({ id: "user-1" });
+    socket.rooms.add("circle::circle-1");
     const server = createMockServer();
     handleLeaveRoom({ socket: socket as any, server: server as any });
 

@@ -38,6 +38,7 @@ type NewCircleHandlerProps = {
   defaultTopicId?: string;
   name: string;
   isEdit: boolean;
+  hasLeft?: boolean;
   prevMembers: string[];
   members: string[];
   createdBy: {
@@ -106,6 +107,17 @@ export function CirclesList(props: Props) {
 
       if (wasInCircle && !isInCircle) {
         leaveRoom.emit({ id: payload.id, roomType: RoomType.Circle });
+
+        if (payload.id === params.circleId) {
+          router.push(Routes.Home);
+
+          if (!payload.hasLeft) {
+            toast({
+              title: `Removed from a circle`,
+              description: `${name} removed you from "${payload.name}"`,
+            });
+          }
+        }
         return;
       }
 
