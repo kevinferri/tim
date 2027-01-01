@@ -2,7 +2,7 @@ import { encode } from "next-auth/jwt";
 import { NextRequest, NextResponse } from "next/server";
 
 import { prismaClient } from "@/lib/prisma/client";
-import { Routes } from "@/routes";
+import { getReturnPath } from "@/lib/return-path";
 
 // Dev-only stand-in for Google sign-in: mints a session for a seeded user.
 export async function GET(req: NextRequest) {
@@ -49,7 +49,8 @@ export async function GET(req: NextRequest) {
     throw new Error("NEXTAUTH_COOKIE_KEY is not set");
   }
 
-  const response = NextResponse.redirect(new URL(Routes.Home, req.url));
+  const returnPath = getReturnPath(req.nextUrl.searchParams.get("callbackUrl"));
+  const response = NextResponse.redirect(new URL(returnPath, req.url));
   response.cookies.set(cookieName, token, {
     httpOnly: true,
     sameSite: "lax",
