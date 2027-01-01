@@ -164,7 +164,8 @@ export function CirclesList(props: Props) {
               <TooltipTrigger>
                 <Link
                   href={`/circles/${circle.id}/topics/${circle.defaultTopicId}`}
-                  className="relative"
+                  // block: browsers disagree on where an inline link's corners are, which misplaces the badges.
+                  className="relative block"
                 >
                   <Avatar
                     className={`active:border ${
