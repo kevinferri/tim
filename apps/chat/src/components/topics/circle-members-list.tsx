@@ -1,8 +1,12 @@
 "use client";
 
 import keyBy from "lodash.keyby";
+import { GearIcon } from "@radix-ui/react-icons";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { useSelf } from "@/components/auth/self-provider";
+import { useCircleSettings } from "@/components/circles/circle-settings-store";
 import {
   CircleMember,
   useTopicMetaContext,
@@ -69,6 +73,33 @@ function Member(props: MemberProps) {
 }
 
 type MembersWithStatus = (CircleMember & { isCreator: boolean })[];
+
+export function CircleMembersHeader() {
+  const { circleMembers, circleId } = useTopicMetaContext();
+  const self = useSelf();
+  const setSettingsTab = useCircleSettings((state) => state.setTab);
+  const isCreator = circleMembers.some(
+    (member) =>
+      member.id === self.id &&
+      member.createdCircles.some(({ id }) => id === circleId),
+  );
+
+  return (
+    <div className="flex items-center justify-center gap-1">
+      <span>Circle members</span>
+      {isCreator && (
+        <Button
+          variant="ghost"
+          size="iconSm"
+          aria-label="Manage members"
+          onClick={() => setSettingsTab("members")}
+        >
+          <GearIcon />
+        </Button>
+      )}
+    </div>
+  );
+}
 
 export function CircleMembersList() {
   const { circleMembers, circleId } = useTopicMetaContext();

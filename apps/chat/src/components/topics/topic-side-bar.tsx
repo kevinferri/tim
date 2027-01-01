@@ -14,7 +14,10 @@ import {
 } from "@/components/topics/top-highlights";
 import { MediaList } from "@/components/topics/media-list";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { CircleMembersList } from "@/components/topics/circle-members-list";
+import {
+  CircleMembersHeader,
+  CircleMembersList,
+} from "@/components/topics/circle-members-list";
 import { Badge } from "@/components/ui/badge";
 import { NotificationPanel } from "@/components/notifications/notification-panel";
 import { useUnreadNotificationCount } from "@/components/notifications/use-unread-notification-count";
@@ -91,7 +94,7 @@ export function TopicSideBar() {
 
   const tabMap: Record<Tab, Record<string, React.ReactElement | string>> = {
     members: {
-      header: "Circle members",
+      header: <CircleMembersHeader />,
       node: <CircleMembersList />,
       icon: <PersonIcon />,
     },

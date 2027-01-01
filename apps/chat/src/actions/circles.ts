@@ -48,3 +48,38 @@ export async function deleteCircle({ circleId }: { circleId: string }) {
 
   return await prismaClient.circle.deleteByIdForUser({ userId, circleId });
 }
+
+const addCircleMemberSchema = z.object({
+  circleId: z.string().min(1),
+  email: z.string().trim().email(),
+});
+
+export async function addCircleMember(
+  input: z.input<typeof addCircleMemberSchema>,
+) {
+  const userId = await getLoggedInUserId();
+  const validated = addCircleMemberSchema.safeParse(input);
+
+  if (!validated.success) return { error: "invalid-email" as const };
+
+  return await prismaClient.circle.addMemberByEmail({
+    userId,
+    ...validated.data,
+  });
+}
+
+const removeCircleMemberSchema = z.object({
+  circleId: z.string().min(1),
+  memberId: z.string().min(1),
+});
+
+export async function removeCircleMember(
+  input: z.input<typeof removeCircleMemberSchema>,
+) {
+  const userId = await getLoggedInUserId();
+  const validated = removeCircleMemberSchema.safeParse(input);
+
+  if (!validated.success) return { error: "forbidden" as const };
+
+  return await prismaClient.circle.removeMember({ userId, ...validated.data });
+}

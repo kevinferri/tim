@@ -113,8 +113,10 @@ export function CirclesList(props: Props) {
         joinRoom.emit({ id: payload.id, roomType: RoomType.Circle });
 
         toast({
-          title: `New circle created`,
-          description: `${name} created a new circle called "${payload.name}"`,
+          title: payload.isEdit ? `Added to a circle` : `New circle created`,
+          description: payload.isEdit
+            ? `${name} added you to "${payload.name}"`
+            : `${name} created a new circle called "${payload.name}"`,
           action: (
             <ToastAction
               altText="Go there now"

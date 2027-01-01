@@ -23,6 +23,24 @@ type CircleWithRelations = Prisma.CircleGetPayload<{
   include: typeof CIRCLE_SELECT;
 }>;
 
+const MEMBER_CHANGE_SELECT = {
+  ...CIRCLE_SELECT,
+  defaultTopicId: true,
+} as const;
+
+type MemberChangeResult<E extends string> =
+  | { error: E; data?: undefined; changedMember?: undefined }
+  | {
+      error?: undefined;
+      data: Prisma.CircleGetPayload<{ select: typeof MEMBER_CHANGE_SELECT }>;
+      changedMember: { id: string; displayName: string };
+    };
+
+// Google addresses are stored as Google sends them, normally lowercase, so a typed-in capital still has to match.
+const withLowercase = (emails: string[]) => [
+  ...new Set(emails.flatMap((email) => [email, email.toLowerCase()])),
+];
+
 export const circleModel = {
   async getForUser({
     userId,
@@ -97,6 +115,7 @@ export const circleModel = {
     return Boolean(foundCircle);
   },
 
+  // Members are only set on create; after that they change through addMemberByEmail and removeMember, so saving a stale settings form can't drop anyone.
   async upsertForUser({
     userId,
     circleId,
@@ -131,17 +150,23 @@ export const circleModel = {
 
     if (existingCircle && existingCircle.userId !== userId) return false;
 
-    // `email: { in: undefined }` is Prisma's "no filter," not "match nothing" -- guard explicitly or an empty/absent memberEmails would match every user in the database.
-    const members = memberEmails
+    const emails = existingCircle
+      ? []
+      : (memberEmails ?? "")
+          .split(",")
+          .map((email) => email.trim())
+          .filter(Boolean);
+    const members = emails.length
       ? await prismaClient.user.findMany({
-          where: {
-            email: {
-              in: memberEmails.split(", "),
-            },
-          },
-          select: { id: true },
+          where: { email: { in: withLowercase(emails) } },
+          select: { id: true, email: true },
         })
       : [];
+    const foundEmails = new Set(members.map(({ email }) => email));
+    const unknownEmails = emails.filter(
+      (email) =>
+        !foundEmails.has(email) && !foundEmails.has(email.toLowerCase()),
+    );
 
     let newCircle: Partial<CircleWithRelations> = {};
     let defaultTopic: Partial<Topic> = {};
@@ -153,35 +178,22 @@ export const circleModel = {
           name,
           description,
           imageUrl,
-
-          members: {
-            connect: [{ id: userId }, ...members],
-          },
         };
 
         if (existingCircle) {
-          // Prisma's `connect` only adds, so members must be cleared first to fully replace the set.
-          await tx.circle.update({
-            where: { id: existingCircle.id },
-            data: { members: { set: [] } },
-          });
-
           newCircle = await tx.circle.update({
             where: { id: existingCircle.id },
             data,
             select: CIRCLE_SELECT,
           });
-
-          // Removed members keep no read state for a circle they can no longer see.
-          await tx.topicReadState.deleteMany({
-            where: {
-              topic: { circleId: existingCircle.id },
-              userId: { notIn: [userId, ...members.map(({ id }) => id)] },
-            },
-          });
         } else {
           newCircle = await tx.circle.create({
-            data,
+            data: {
+              ...data,
+              members: {
+                connect: [{ id: userId }, ...members.map(({ id }) => ({ id }))],
+              },
+            },
             select: CIRCLE_SELECT,
           });
         }
@@ -216,7 +228,101 @@ export const circleModel = {
         ...newCircle,
         defaultTopicId: defaultTopic?.id ?? existingCircle?.defaultTopicId,
       },
+      unknownEmails,
     };
+  },
+
+  async addMemberByEmail({
+    userId,
+    circleId,
+    email,
+  }: {
+    userId?: string;
+    circleId: string;
+    email: string;
+  }): Promise<
+    MemberChangeResult<"forbidden" | "no-account" | "already-member">
+  > {
+    if (!userId) return { error: "forbidden" };
+
+    const circle = await prismaClient.circle.findUnique({
+      where: { id: circleId, userId },
+      select: { members: { select: { id: true } } },
+    });
+    if (!circle) return { error: "forbidden" };
+
+    const user = await prismaClient.user.findFirst({
+      where: { email: { in: withLowercase([email]) } },
+      select: { id: true, displayName: true },
+    });
+    if (!user) return { error: "no-account" };
+
+    if (circle.members.some(({ id }) => id === user.id)) {
+      return { error: "already-member" };
+    }
+
+    const data = await prismaClient.$transaction(async (tx) => {
+      const updated = await tx.circle.update({
+        where: { id: circleId },
+        data: { members: { connect: { id: user.id } } },
+        select: MEMBER_CHANGE_SELECT,
+      });
+
+      // A topic with no read-state row never shows as unread, so seed every topic they can now see.
+      const topics = await tx.topic.findMany({
+        where: { circleId },
+        select: { id: true },
+      });
+      await tx.topicReadState.createMany({
+        data: topics.map(({ id }) => ({ topicId: id, userId: user.id })),
+        skipDuplicates: true,
+      });
+
+      return updated;
+    });
+
+    return { data, changedMember: user };
+  },
+
+  async removeMember({
+    userId,
+    circleId,
+    memberId,
+  }: {
+    userId?: string;
+    circleId: string;
+    memberId: string;
+  }): Promise<MemberChangeResult<"forbidden" | "not-member">> {
+    // The creator always stays a member.
+    if (!userId || memberId === userId) return { error: "forbidden" };
+
+    const circle = await prismaClient.circle.findUnique({
+      where: { id: circleId, userId },
+      select: {
+        members: {
+          where: { id: memberId },
+          select: { id: true, displayName: true },
+        },
+      },
+    });
+    if (!circle) return { error: "forbidden" };
+
+    const [member] = circle.members;
+    if (!member) return { error: "not-member" };
+
+    const [data] = await prismaClient.$transaction([
+      prismaClient.circle.update({
+        where: { id: circleId },
+        data: { members: { disconnect: { id: memberId } } },
+        select: MEMBER_CHANGE_SELECT,
+      }),
+      // Removed members keep no read state for a circle they can no longer see.
+      prismaClient.topicReadState.deleteMany({
+        where: { topic: { circleId }, userId: memberId },
+      }),
+    ]);
+
+    return { data, changedMember: member };
   },
 
   async deleteByIdForUser({

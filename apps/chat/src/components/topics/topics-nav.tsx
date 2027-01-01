@@ -37,7 +37,9 @@ export async function TopicsNav({ circleId }: Props) {
         members: {
           select: {
             id: true,
-            email: true,
+            name: true,
+            displayName: true,
+            imageUrl: true,
           },
         },
       },
