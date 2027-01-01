@@ -48,6 +48,19 @@ describe("toMemberChangePayload", () => {
     ).toBe(false);
   });
 
+  it("tells someone joining apart from being added", () => {
+    const joined = toMemberChangePayload(
+      change(["owner", "ada"], "ada"),
+      "Joined",
+    );
+
+    expect(joined.prevMembers).toEqual(["owner"]);
+    expect(joined.hasJoined).toBe(true);
+    expect(
+      toMemberChangePayload(change(["owner", "ada"], "ada"), "Added").hasJoined,
+    ).toBe(false);
+  });
+
   it("is marked as an edit and carries the circle's details", () => {
     expect(
       toMemberChangePayload(change(["owner", "ada"], "ada"), "Added"),

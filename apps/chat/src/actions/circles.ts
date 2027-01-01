@@ -84,6 +84,20 @@ export async function removeCircleMember(
   return await prismaClient.circle.removeMember({ userId, ...validated.data });
 }
 
+const joinCircleSchema = z.object({ token: z.string().uuid() });
+
+export async function joinCircle(input: z.input<typeof joinCircleSchema>) {
+  const userId = await getLoggedInUserId();
+  const validated = joinCircleSchema.safeParse(input);
+
+  if (!validated.success) return { error: "invalid-invite" as const };
+
+  return await prismaClient.circle.joinByInviteToken({
+    userId,
+    ...validated.data,
+  });
+}
+
 export async function leaveCircle({ circleId }: { circleId: string }) {
   const userId = await getLoggedInUserId();
 

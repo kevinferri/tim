@@ -366,6 +366,106 @@ describe("circleModel.removeMember", () => {
   });
 });
 
+describe("circle invites", () => {
+  async function inviteToken(circleId: string) {
+    const circle = await prismaClient.circle.findUniqueOrThrow({
+      where: { id: circleId },
+      select: { inviteToken: true },
+    });
+    return circle.inviteToken;
+  }
+
+  it("gives every circle its own token", async () => {
+    const first = await createCircleWithMember();
+    const second = await createCircleWithMember();
+
+    expect(await inviteToken(first.circle.id)).not.toBe(
+      await inviteToken(second.circle.id),
+    );
+  });
+
+  it("previews only the name, picture and member count", async () => {
+    const { member, circle } = await createCircleWithMember();
+    const outsider = await createUser();
+    const token = await inviteToken(circle.id);
+    const preview = (userId?: string) =>
+      prismaClient.circle.getByInviteToken({ userId, token });
+
+    expect(await preview(outsider.id)).toEqual({
+      id: circle.id,
+      name: "Test Circle",
+      imageUrl: null,
+      isMember: false,
+      memberCount: 2,
+    });
+    expect((await preview(member.id))?.isMember).toBe(true);
+    expect(await preview(undefined)).toBeNull();
+  });
+
+  it("lets anyone with the link join, and seeds read state", async () => {
+    const { owner, member, circle, topic } = await createCircleWithMember();
+    const joiner = await createUser();
+
+    const result = await prismaClient.circle.joinByInviteToken({
+      userId: joiner.id,
+      token: await inviteToken(circle.id),
+    });
+
+    expect(result.changedMember?.id).toBe(joiner.id);
+    expect(await memberIds(circle.id)).toEqual(
+      [owner.id, member.id, joiner.id].sort(),
+    );
+    expect(
+      await prismaClient.topicReadState.count({
+        where: { topicId: topic.id, userId: joiner.id },
+      }),
+    ).toBe(1);
+  });
+
+  it("refuses an unknown token, a member, and signed-out users", async () => {
+    const { member, circle } = await createCircleWithMember();
+    const token = await inviteToken(circle.id);
+    const join = (userId: string | undefined, token: string) =>
+      prismaClient.circle.joinByInviteToken({ userId, token });
+
+    expect(await join(member.id, crypto.randomUUID())).toEqual({
+      error: "invalid-invite",
+    });
+    expect(await join(member.id, token)).toEqual({ error: "already-member" });
+    expect(await join(undefined, token)).toEqual({ error: "forbidden" });
+  });
+
+  it("stops a removed member rejoining with the old link, but not one who left", async () => {
+    const { owner, member, circle } = await createCircleWithMember();
+    const token = await inviteToken(circle.id);
+    const rejoin = () =>
+      prismaClient.circle.joinByInviteToken({ userId: member.id, token });
+
+    await prismaClient.circle.leave({ userId: member.id, circleId: circle.id });
+    expect((await rejoin()).changedMember?.id).toBe(member.id);
+
+    await prismaClient.circle.removeMember({
+      userId: owner.id,
+      circleId: circle.id,
+      memberId: member.id,
+    });
+    expect(await rejoin()).toEqual({ error: "invalid-invite" });
+    expect(await memberIds(circle.id)).toEqual([owner.id]);
+  });
+
+  it("never returns the token with a membership change", async () => {
+    const { owner, member, circle } = await createCircleWithMember();
+
+    const result = await prismaClient.circle.removeMember({
+      userId: owner.id,
+      circleId: circle.id,
+      memberId: member.id,
+    });
+
+    expect(result.data).not.toHaveProperty("inviteToken");
+  });
+});
+
 describe("circleModel.deleteByIdForUser", () => {
   it("deletes a circle owned by the user", async () => {
     const owner = await createUser();

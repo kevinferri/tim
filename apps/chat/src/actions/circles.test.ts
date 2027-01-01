@@ -11,6 +11,7 @@ vi.mock("@/lib/prisma/client", () => ({
       addMemberByEmail: vi.fn(),
       removeMember: vi.fn(),
       leave: vi.fn(),
+      joinByInviteToken: vi.fn(),
     },
   },
 }));
@@ -20,6 +21,7 @@ import { prismaClient } from "@/lib/prisma/client";
 import {
   addCircleMember,
   deleteCircle,
+  joinCircle,
   leaveCircle,
   removeCircleMember,
   upsertCircle,
@@ -136,6 +138,29 @@ describe("removeCircleMember", () => {
       userId: "user-1",
       circleId: "circle-1",
       memberId: "user-2",
+    });
+  });
+});
+
+describe("joinCircle", () => {
+  it("rejects something that isn't a token", async () => {
+    vi.mocked(getLoggedInUserId).mockResolvedValue("user-1");
+
+    expect(await joinCircle({ token: "nope" })).toEqual({
+      error: "invalid-invite",
+    });
+    expect(prismaClient.circle.joinByInviteToken).not.toHaveBeenCalled();
+  });
+
+  it("only ever adds the logged-in user", async () => {
+    vi.mocked(getLoggedInUserId).mockResolvedValue("user-1");
+    const token = crypto.randomUUID();
+
+    await joinCircle({ token, userId: "user-2" } as { token: string });
+
+    expect(prismaClient.circle.joinByInviteToken).toHaveBeenCalledWith({
+      userId: "user-1",
+      token,
     });
   });
 });
