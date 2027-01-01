@@ -207,6 +207,7 @@ describe("circleModel.upsertForUser", () => {
   it("adds people by email on create and reports emails with no account", async () => {
     const owner = await createUser();
     const member = await createUser({ email: "friend@example.com" });
+    const capitalized = await createUser({ email: "Pal@Example.com" });
 
     const result = await prismaClient.circle.upsertForUser({
       userId: owner.id,
@@ -214,14 +215,14 @@ describe("circleModel.upsertForUser", () => {
       name: "New Circle",
       description: null,
       imageUrl: null,
-      memberEmails: "Friend@example.com,nobody@example.com, ",
+      memberEmails: "Friend@example.com,pal@example.com,nobody@example.com, ",
       defaultTopicName: null,
     });
 
     if (result === false) throw new Error("expected circle to be created");
     expect(result.unknownEmails).toEqual(["nobody@example.com"]);
     expect(await memberIds(result.data.id!)).toEqual(
-      [owner.id, member.id].sort(),
+      [owner.id, member.id, capitalized.id].sort(),
     );
   });
 
@@ -270,6 +271,23 @@ describe("circleModel.addMemberByEmail", () => {
         where: { topicId: topic.id, userId: added.id },
       }),
     ).toBe(1);
+  });
+
+  it("ignores case in the stored email, but treats _ and % literally", async () => {
+    const { owner, circle } = await createCircleWithMember();
+    const added = await createUser({ email: "Jane.Doe@Example.com" });
+    const add = (email: string) =>
+      prismaClient.circle.addMemberByEmail({
+        userId: owner.id,
+        circleId: circle.id,
+        email,
+      });
+
+    expect(await add("jane_doe@example.com")).toEqual({ error: "no-account" });
+    expect(await add("%@example.com")).toEqual({ error: "no-account" });
+    expect((await add("jane.doe@example.com")).changedMember?.id).toBe(
+      added.id,
+    );
   });
 
   it("reports an unknown email or an existing member", async () => {

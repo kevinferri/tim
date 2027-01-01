@@ -36,10 +36,11 @@ type MemberChangeResult<E extends string> =
       changedMember: { id: string; displayName: string };
     };
 
-// Google addresses are stored as Google sends them, normally lowercase, so a typed-in capital still has to match.
-const withLowercase = (emails: string[]) => [
-  ...new Set(emails.flatMap((email) => [email, email.toLowerCase()])),
-];
+// `in`, not `equals`: insensitive `equals` becomes ILIKE, where an email's "_" matches any character.
+const emailIn = (emails: string[]) => ({
+  in: emails,
+  mode: "insensitive" as const,
+});
 
 export const circleModel = {
   async getForUser({
@@ -158,14 +159,15 @@ export const circleModel = {
           .filter(Boolean);
     const members = emails.length
       ? await prismaClient.user.findMany({
-          where: { email: { in: withLowercase(emails) } },
+          where: { email: emailIn(emails) },
           select: { id: true, email: true },
         })
       : [];
-    const foundEmails = new Set(members.map(({ email }) => email));
+    const foundEmails = new Set(
+      members.map(({ email }) => email?.toLowerCase()),
+    );
     const unknownEmails = emails.filter(
-      (email) =>
-        !foundEmails.has(email) && !foundEmails.has(email.toLowerCase()),
+      (email) => !foundEmails.has(email.toLowerCase()),
     );
 
     let newCircle: Partial<CircleWithRelations> = {};
@@ -252,7 +254,7 @@ export const circleModel = {
     if (!circle) return { error: "forbidden" };
 
     const user = await prismaClient.user.findFirst({
-      where: { email: { in: withLowercase([email]) } },
+      where: { email: emailIn([email]) },
       select: { id: true, displayName: true },
     });
     if (!user) return { error: "no-account" };

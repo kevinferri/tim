@@ -204,7 +204,9 @@ export function CircleMembersPanel({ circleId, creatorId, members }: Props) {
                   size="sm"
                   disabled={pending}
                   aria-label={`Confirm removing ${member.displayName}`}
-                  onClick={async () => {
+                  onClick={async (event) => {
+                    // This sits where the first Remove button was, so a double-click there would land here.
+                    if (event.detail > 1) return;
                     const removed = await change(
                       () =>
                         removeCircleMember({
