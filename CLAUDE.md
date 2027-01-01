@@ -61,6 +61,18 @@ CI (`.github/workflows/ci.yml`) runs on every PR: `pnpm format:check`, `pnpm tes
 - If a change is getting big (roughly 400+ changed lines outside generated files and lockfiles, or it spans unrelated areas), split it before opening the PR: ship the first self-contained slice, and file Linear issues (team Tim) for the remaining slices, linked from the PR description.
 - Follow `.github/pull_request_template.md`: open with `Fixes TIM-<n>.` and a summary, and fill in **Proof**: how you know it works (screenshots or a recording for UI, test output, or the steps you ran and what you saw). "CI passes" alone isn't proof.
 
+### After opening a PR
+
+See it through review without being asked:
+
+1. Turn on the desktop app's Auto-fix for the PR (`mcp__ccd_pr__set_monitor` with `auto_fix` and `address_comments`), so CI failures, conflicts and review comments wake the session. Without that tool, say so instead of polling.
+2. Check each review comment against the code before changing anything, including whether its suggested fix is right. Design notes count, even when the verdict is "No bugs found".
+3. Fix what's real, run the checks above, and push. Update the PR description if the fix makes it wrong.
+4. Reply to each comment with what changed, or why nothing did. Resolve a thread only once it's fixed.
+5. Repeat until the latest review has nothing unanswered.
+
+Ask the user about judgement calls: scope, product behavior, or a fix that would outgrow the PR. Never merge or turn on auto-merge.
+
 ## Deployment
 
 Both apps are components (`tim-fe`, `tim-ws`) of one DigitalOcean App Platform app on one domain, so a push to `main` produces one coordinated deployment of both. Each component builds from its own Dockerfile (`apps/chat/Dockerfile`, `apps/realtime-server/Dockerfile`) with the repo root as build context, since buildpacks can't see the root lockfile from an app subdirectory.
