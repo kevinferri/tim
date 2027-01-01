@@ -1,3 +1,4 @@
+import { getReturnPath } from "@/lib/return-path";
 import { Routes } from "@/routes";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
@@ -27,7 +28,12 @@ export async function proxy(req: NextRequest) {
   }
 
   if (!sessionToken) {
-    return NextResponse.redirect(`${process.env.FRONTEND_URL}${Routes.SignIn}`);
+    const signInUrl = new URL(Routes.SignIn, process.env.FRONTEND_URL);
+    const returnPath = getReturnPath(`${pathname}${req.nextUrl.search}`);
+    if (returnPath !== Routes.Home) {
+      signInUrl.searchParams.set("callbackUrl", returnPath);
+    }
+    return NextResponse.redirect(signInUrl);
   }
 
   headers.set("x-current-path", pathname);

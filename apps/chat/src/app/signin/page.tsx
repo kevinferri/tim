@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { Routes } from "@/routes";
 import { cn } from "@/lib/utils";
+import { getReturnPath } from "@/lib/return-path";
 import { getLoggedInUserId } from "@/lib/session";
 import { prismaClient } from "@/lib/prisma/client";
 import { SignIn } from "@/components/auth/signin";
@@ -16,15 +17,14 @@ import { TIM_SANDBOX_EMAIL } from "../../../prisma/seed-constants";
 export default async function LogInPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ [key: string]: string | undefined }>;
+  searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const userId = await getLoggedInUserId();
   const params = await searchParams;
+  const returnPath = getReturnPath(params?.callbackUrl);
 
-  if (userId) {
-    const redirectTo = params?.callbackUrl ? params.callbackUrl : Routes.Home;
-    return redirect(redirectTo);
-  }
+  // Google sign-in comes back to this page too, with the same callbackUrl.
+  if (userId) return redirect(returnPath);
 
   const timSandbox =
     process.env.NODE_ENV !== "production"
@@ -63,7 +63,7 @@ export default async function LogInPage({
             <Button variant="secondary" asChild>
               {/* Plain <a>, not <Link>: needs a full reload to pick up the new session. */}
               <a
-                href={`/api/dev/login?email=${encodeURIComponent(timSandbox.email ?? "")}`}
+                href={`/api/dev/login?${new URLSearchParams({ email: timSandbox.email ?? "", callbackUrl: returnPath })}`}
                 className={cn("flex items-center gap-2")}
               >
                 <CodeIcon />

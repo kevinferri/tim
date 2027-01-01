@@ -104,9 +104,16 @@ describe("GET /api/dev/login", () => {
     } as any);
     vi.mocked(encode).mockResolvedValue("signed-jwt");
 
-    const res = await GET(makeRequest("ada@example.com"));
+    vi.stubEnv("FRONTEND_URL", "http://localhost");
+
+    const res = await GET(
+      new NextRequest(
+        "http://localhost/api/dev/login?email=ada@example.com&callbackUrl=/circles/c1",
+      ),
+    );
 
     expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("http://localhost/circles/c1");
     expect(encode).toHaveBeenCalledWith({
       token: {
         name: "Ada Lovelace",

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { signOut } from "next-auth/react";
+import { Routes } from "@/routes";
 import {
   ExitIcon,
   PersonIcon,
@@ -97,7 +98,11 @@ export function UserDropDown() {
             <SewingPinFilledIcon /> {status ? "Edit status" : "Set status"}
           </DropdownMenuItem>
           <Separator />
-          <DropdownMenuItem onClick={() => signOut()} className="flex gap-3">
+          <DropdownMenuItem
+            // Not back to this page: whoever signs in next may not have access to it.
+            onClick={() => signOut({ callbackUrl: Routes.SignIn })}
+            className="flex gap-3"
+          >
             <ExitIcon /> Sign out
           </DropdownMenuItem>
         </DropdownMenuContent>
