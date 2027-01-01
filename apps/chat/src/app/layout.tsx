@@ -1,5 +1,5 @@
 import React, { cache } from "react";
-import { Inter } from "next/font/google";
+import { Archivo } from "next/font/google";
 import jwt from "jsonwebtoken";
 import { User } from "@prisma/client";
 import { ThemeProvider } from "@/components/ui/theme-provider";
@@ -30,7 +30,7 @@ import type { Viewport } from "next";
 
 import "@/globals.css";
 
-const inter = Inter({
+const archivo = Archivo({
   subsets: ["latin"],
   display: "swap",
 });
@@ -89,7 +89,7 @@ async function getSocketConfig(user?: User) {
 
 function BaseLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={inter.className} suppressHydrationWarning>
+    <html lang="en" className={archivo.className} suppressHydrationWarning>
       <head />
       <body>
         <ThemeProvider
