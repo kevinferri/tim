@@ -16,6 +16,7 @@ import { handleDeletedTopic, handleUpsertedTopic } from "./topics";
 import { handleToggleHighlight } from "./highlights";
 import { handleDeletedCircle, handleUpsertedCircle } from "./circles";
 import { handleCircleNotificationsChanged } from "./notifications";
+import { handleGameEventPosted } from "./game-events";
 import { handleCasino } from "./casino";
 import { handleNews } from "./news";
 import {
@@ -72,6 +73,8 @@ export function registerEventHandlers(server: AppServer) {
     handleToggleHighlight({ socket, server });
 
     handleCircleNotificationsChanged({ socket, server });
+
+    handleGameEventPosted({ socket, server });
 
     handleCasino({ socket, server });
 

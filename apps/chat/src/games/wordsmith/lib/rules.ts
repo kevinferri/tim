@@ -1,8 +1,9 @@
+import type { LetterScore } from "@tim/game-events";
+
 export const WORD_LENGTH = 5;
 export const MAX_GUESSES = 6;
 
-/** hit = right letter, right spot; near = in the word elsewhere; miss = not in the word. */
-export type LetterScore = "hit" | "near" | "miss";
+export type { LetterScore };
 
 export function normalizeGuess(raw: string) {
   return raw.trim().toLowerCase();

@@ -128,6 +128,40 @@ export async function getMessageForUser({
     .first();
 }
 
+// How long after it's saved a game event may be broadcast; the browser asks right away.
+const GAME_EVENT_BROADCAST_MS = 60 * 1000;
+
+/** A game event message, only if this user just posted it in this circle. */
+export async function getGameEventMessage({
+  messageId,
+  userId,
+  circleId,
+}: {
+  messageId: string;
+  userId: string;
+  circleId: string;
+}) {
+  return await pgClient("messages")
+    .select<Pick<Message, "id" | "topicId" | "gameEvent" | "createdAt">>(
+      "messages.id",
+      "messages.topicId",
+      "messages.gameEvent",
+      "messages.createdAt",
+    )
+    .join("topics", "messages.topicId", "topics.id")
+    .where("messages.id", messageId)
+    .where("messages.userId", userId)
+    .where("topics.circleId", circleId)
+    // Otherwise an old message could be replayed to ping the whole circle again.
+    .where(
+      "messages.createdAt",
+      ">",
+      new Date(Date.now() - GAME_EVENT_BROADCAST_MS),
+    )
+    .whereNotNull("messages.gameEvent")
+    .first();
+}
+
 export async function getMessageOwnerInTopic({
   messageId,
   topicId,

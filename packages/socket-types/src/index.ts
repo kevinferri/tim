@@ -9,6 +9,8 @@ export enum SocketEvent {
   DeleteMessage = "message:delete",
   EditMessage = "message:edit",
   ShuffleGifMessage = "message:shuffleGif",
+  // Sent by the player's browser after the chat app saves a game event message, so the realtime server broadcasts it as a SendMessage.
+  GameEventPosted = "message:gameEventPosted",
 
   // rooms
   JoinRoom = "room:join",
@@ -81,5 +83,6 @@ export enum NotificationType {
   SamePageNudge = "samepage:nudge",
   SamePageReveal = "samepage:reveal",
   SamePageAnswered = "samepage:answered",
+  // No longer sent (finishing posts a game event instead); kept for ones already saved.
   WordsmithFinished = "wordsmith:finished",
 }

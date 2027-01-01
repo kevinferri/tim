@@ -3,6 +3,7 @@ import type { NotificationCopy } from "@/components/notifications/notification-c
 import { WordsmithIcon } from "./wordsmith-icon";
 import { openWordsmith } from "./view-store";
 
+// Finishing posts a game event to the topic now; this is for notifications saved before that.
 export const wordsmithNotificationCopy = {
   [NotificationType.WordsmithFinished]: {
     text: "finished today’s Wordsmith",

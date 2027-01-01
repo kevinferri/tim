@@ -1,11 +1,10 @@
 import { Prisma } from "@prisma/client";
-import { NotificationType } from "@tim/socket-types";
 import { prismaClient } from "@/lib/prisma/client";
 import { ApiError } from "@/lib/api-error";
 import {
   isCircleAdmin,
   isGameEnabled,
-  notifyCircleMembers,
+  postGameEvent,
   setGameEnabled,
 } from "@/games/game-room/server";
 import type { GameBadge } from "@/games/game-room";
@@ -116,8 +115,9 @@ export async function submitGuess({
     finishedAt: isFinished(guesses.length, solved) ? now : null,
   };
 
+  let eventMessageId: string | null = null;
   try {
-    await prismaClient.$transaction(async (tx) => {
+    eventMessageId = await prismaClient.$transaction(async (tx) => {
       if (!existing) {
         await tx.wordsmithPlay.create({ data: { userId, gameDate, ...data } });
       } else {
@@ -130,14 +130,19 @@ export async function submitGuess({
           throw new ApiError(409, "Guess already in progress, try again");
         }
       }
-      // Only the circle it was finished from is notified, though the result shows in every enabled circle.
-      if (data.finishedAt) {
-        await notifyCircleMembers(tx, {
+      if (!data.finishedAt) return null;
+      // Only the circle it was finished from gets the message, though the result shows in every enabled circle.
+      return postGameEvent(tx, {
+        userId,
+        event: {
+          type: "finished",
+          game: WORDSMITH_GAME_ID,
           circleId,
-          actorId: userId,
-          type: NotificationType.WordsmithFinished,
-        });
-      }
+          gameDate,
+          solved,
+          scores: guesses.map((word) => scoreGuess(word, answer)),
+        },
+      });
     });
   } catch (err) {
     if (
@@ -149,7 +154,7 @@ export async function submitGuess({
     throw err;
   }
 
-  return toMyPlay({ ...data }, answer);
+  return { ...toMyPlay(data, answer), eventMessageId };
 }
 
 export async function getGamesBadge({

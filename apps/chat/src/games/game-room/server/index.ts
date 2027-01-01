@@ -4,6 +4,7 @@ import { prismaClient } from "@/lib/prisma/client";
 export { GET, POST } from "./route";
 export { getSeenBadgeKeys, markBadgesSeen } from "./seen";
 export { notifyCircleMembers } from "./notify";
+export { postGameEvent } from "./post-event";
 export { requireCircleMember, type CircleRouteContext } from "./auth";
 
 export async function isGameEnabled(circleId: string, gameId: string) {
