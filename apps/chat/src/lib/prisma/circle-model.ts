@@ -42,6 +42,22 @@ const emailIn = (emails: string[]) => ({
   mode: "insensitive" as const,
 });
 
+// Former members keep no read state for a circle they can no longer see.
+async function disconnectMember(circleId: string, memberId: string) {
+  const [data] = await prismaClient.$transaction([
+    prismaClient.circle.update({
+      where: { id: circleId },
+      data: { members: { disconnect: { id: memberId } } },
+      select: MEMBER_CHANGE_SELECT,
+    }),
+    prismaClient.topicReadState.deleteMany({
+      where: { topic: { circleId }, userId: memberId },
+    }),
+  ]);
+
+  return data;
+}
+
 export const circleModel = {
   async getForUser({
     userId,
@@ -312,18 +328,36 @@ export const circleModel = {
     const [member] = circle.members;
     if (!member) return { error: "not-member" };
 
-    const [data] = await prismaClient.$transaction([
-      prismaClient.circle.update({
-        where: { id: circleId },
-        data: { members: { disconnect: { id: memberId } } },
-        select: MEMBER_CHANGE_SELECT,
-      }),
-      // Removed members keep no read state for a circle they can no longer see.
-      prismaClient.topicReadState.deleteMany({
-        where: { topic: { circleId }, userId: memberId },
-      }),
-    ]);
+    const data = await disconnectMember(circleId, memberId);
+    return { data, changedMember: member };
+  },
 
+  async leave({
+    userId,
+    circleId,
+  }: {
+    userId?: string;
+    circleId: string;
+  }): Promise<MemberChangeResult<"forbidden" | "not-member">> {
+    if (!userId) return { error: "forbidden" };
+
+    const circle = await prismaClient.circle.findUnique({
+      where: { id: circleId },
+      select: {
+        userId: true,
+        members: {
+          where: { id: userId },
+          select: { id: true, displayName: true },
+        },
+      },
+    });
+
+    const [member] = circle?.members ?? [];
+    if (!circle || !member) return { error: "not-member" };
+    // The creator always stays a member.
+    if (circle.userId === userId) return { error: "forbidden" };
+
+    const data = await disconnectMember(circleId, userId);
     return { data, changedMember: member };
   },
 

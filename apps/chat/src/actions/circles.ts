@@ -83,3 +83,9 @@ export async function removeCircleMember(
 
   return await prismaClient.circle.removeMember({ userId, ...validated.data });
 }
+
+export async function leaveCircle({ circleId }: { circleId: string }) {
+  const userId = await getLoggedInUserId();
+
+  return await prismaClient.circle.leave({ userId, circleId });
+}

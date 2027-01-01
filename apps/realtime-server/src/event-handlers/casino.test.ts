@@ -271,6 +271,23 @@ describe("watching", () => {
     expect(state(a).seats[1]).toBeNull();
   });
 
+  it("stands and stops watching for a socket evicted from the circle", async () => {
+    const { connect, registry } = setup();
+    const a = connect("a");
+    const b = connect("b");
+    await watch(a);
+    await watch(b);
+    await sit(a, 1);
+
+    registry.removeSocketFromCircle(a.id, "another-circle");
+    expect(state(b).seats[1]).not.toBeNull();
+
+    registry.removeSocketFromCircle(a.id, REF.circleId);
+    expect(state(b).seats[1]).toBeNull();
+    await sit(a, 1);
+    expect(lastError(a)).toBe("You're not at this table");
+  });
+
   it("doesn't keep a player seated through their spectating tab", async () => {
     const { connect } = setup();
     const tab = connect("a");

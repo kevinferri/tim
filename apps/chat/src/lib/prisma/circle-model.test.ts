@@ -410,3 +410,35 @@ describe("circleModel.deleteByIdForUser", () => {
     ).resolves.not.toBeNull();
   });
 });
+
+describe("circleModel.leave", () => {
+  it("removes only the person leaving, with their read state", async () => {
+    const { owner, member, circle, topic } = await createCircleWithMember();
+
+    const result = await prismaClient.circle.leave({
+      userId: member.id,
+      circleId: circle.id,
+    });
+
+    expect(result.changedMember?.id).toBe(member.id);
+    expect(await memberIds(circle.id)).toEqual([owner.id]);
+    const rows = await prismaClient.topicReadState.findMany({
+      where: { topicId: topic.id },
+    });
+    expect(rows.map((r) => r.userId)).toEqual([owner.id]);
+  });
+
+  it("refuses the creator, outsiders and signed-out users", async () => {
+    const { owner, member, circle } = await createCircleWithMember();
+    const outsider = await createUser();
+    const leave = (userId?: string) =>
+      prismaClient.circle.leave({ userId, circleId: circle.id });
+
+    expect(await leave(owner.id)).toEqual({ error: "forbidden" });
+    expect(await leave(outsider.id)).toEqual({ error: "not-member" });
+    expect(await leave(undefined)).toEqual({ error: "forbidden" });
+    expect((await memberIds(circle.id)).sort()).toEqual(
+      [owner.id, member.id].sort(),
+    );
+  });
+});

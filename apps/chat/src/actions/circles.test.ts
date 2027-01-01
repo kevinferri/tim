@@ -10,6 +10,7 @@ vi.mock("@/lib/prisma/client", () => ({
       deleteByIdForUser: vi.fn(),
       addMemberByEmail: vi.fn(),
       removeMember: vi.fn(),
+      leave: vi.fn(),
     },
   },
 }));
@@ -19,6 +20,7 @@ import { prismaClient } from "@/lib/prisma/client";
 import {
   addCircleMember,
   deleteCircle,
+  leaveCircle,
   removeCircleMember,
   upsertCircle,
 } from "./circles";
@@ -134,6 +136,19 @@ describe("removeCircleMember", () => {
       userId: "user-1",
       circleId: "circle-1",
       memberId: "user-2",
+    });
+  });
+});
+
+describe("leaveCircle", () => {
+  it("only ever removes the logged-in user", async () => {
+    vi.mocked(getLoggedInUserId).mockResolvedValue("user-1");
+
+    await leaveCircle({ circleId: "circle-1" });
+
+    expect(prismaClient.circle.leave).toHaveBeenCalledWith({
+      userId: "user-1",
+      circleId: "circle-1",
     });
   });
 });
