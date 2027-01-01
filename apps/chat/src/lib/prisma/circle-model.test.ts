@@ -16,6 +16,35 @@ async function createUser(
   });
 }
 
+async function createCircleWithMember() {
+  const owner = await createUser();
+  const member = await createUser();
+  const circle = await prismaClient.circle.create({
+    data: {
+      name: "Test Circle",
+      userId: owner.id,
+      members: { connect: [{ id: owner.id }, { id: member.id }] },
+    },
+  });
+  const topic = await prismaClient.topic.create({
+    data: { name: "Topic", userId: owner.id, circleId: circle.id },
+  });
+  await prismaClient.topicReadState.createManyForUsers({
+    topicId: topic.id,
+    userIds: [owner.id, member.id],
+  });
+
+  return { owner, member, circle, topic };
+}
+
+async function memberIds(circleId: string) {
+  const circle = await prismaClient.circle.findUniqueOrThrow({
+    where: { id: circleId },
+    select: { members: { select: { id: true } } },
+  });
+  return circle.members.map(({ id }) => id).sort();
+}
+
 describe("circleModel.isUserInCircle", () => {
   it("returns true when the user is a member", async () => {
     const owner = await createUser();
@@ -152,38 +181,49 @@ describe("circleModel.upsertForUser", () => {
     );
   });
 
-  it("deletes read state for members removed from the circle", async () => {
-    const owner = await createUser();
-    const removed = await createUser();
-    const circle = await prismaClient.circle.create({
-      data: {
-        name: "Original",
-        userId: owner.id,
-        members: { connect: [{ id: owner.id }, { id: removed.id }] },
-      },
-    });
-    const topic = await prismaClient.topic.create({
-      data: { name: "Topic", userId: owner.id, circleId: circle.id },
-    });
-    await prismaClient.topicReadState.createManyForUsers({
-      topicId: topic.id,
-      userIds: [owner.id, removed.id],
-    });
+  it("leaves members and their read state alone when editing", async () => {
+    const { owner, member, circle, topic } = await createCircleWithMember();
 
-    await prismaClient.circle.upsertForUser({
+    const result = await prismaClient.circle.upsertForUser({
       userId: owner.id,
       circleId: circle.id,
-      name: "Original",
+      name: "Renamed",
       description: null,
       imageUrl: null,
       memberEmails: null,
       defaultTopicName: null,
     });
 
-    const rows = await prismaClient.topicReadState.findMany({
-      where: { topicId: topic.id },
+    if (result === false) throw new Error("expected circle to be updated");
+    expect(result.data.name).toBe("Renamed");
+    expect(await memberIds(circle.id)).toEqual([owner.id, member.id].sort());
+    expect(
+      await prismaClient.topicReadState.count({
+        where: { topicId: topic.id, userId: member.id },
+      }),
+    ).toBe(1);
+  });
+
+  it("adds people by email on create and reports emails with no account", async () => {
+    const owner = await createUser();
+    const member = await createUser({ email: "friend@example.com" });
+    const capitalized = await createUser({ email: "Pal@Example.com" });
+
+    const result = await prismaClient.circle.upsertForUser({
+      userId: owner.id,
+      circleId: null,
+      name: "New Circle",
+      description: null,
+      imageUrl: null,
+      memberEmails: "Friend@example.com,pal@example.com,nobody@example.com, ",
+      defaultTopicName: null,
     });
-    expect(rows.map((r) => r.userId)).toEqual([owner.id]);
+
+    if (result === false) throw new Error("expected circle to be created");
+    expect(result.unknownEmails).toEqual(["nobody@example.com"]);
+    expect(await memberIds(result.data.id!)).toEqual(
+      [owner.id, member.id, capitalized.id].sort(),
+    );
   });
 
   it("refuses to update a circle the user doesn't own", async () => {
@@ -208,6 +248,121 @@ describe("circleModel.upsertForUser", () => {
     });
 
     expect(result).toBe(false);
+  });
+});
+
+describe("circleModel.addMemberByEmail", () => {
+  it("adds the person, keeps everyone else, and seeds read state for existing topics", async () => {
+    const { owner, member, circle, topic } = await createCircleWithMember();
+    const added = await createUser({ email: "new@example.com" });
+
+    const result = await prismaClient.circle.addMemberByEmail({
+      userId: owner.id,
+      circleId: circle.id,
+      email: "New@Example.com",
+    });
+
+    expect(result.changedMember?.id).toBe(added.id);
+    expect(await memberIds(circle.id)).toEqual(
+      [owner.id, member.id, added.id].sort(),
+    );
+    expect(
+      await prismaClient.topicReadState.count({
+        where: { topicId: topic.id, userId: added.id },
+      }),
+    ).toBe(1);
+  });
+
+  it("ignores case in the stored email, but treats _ and % literally", async () => {
+    const { owner, circle } = await createCircleWithMember();
+    const added = await createUser({ email: "Jane.Doe@Example.com" });
+    const add = (email: string) =>
+      prismaClient.circle.addMemberByEmail({
+        userId: owner.id,
+        circleId: circle.id,
+        email,
+      });
+
+    expect(await add("jane_doe@example.com")).toEqual({ error: "no-account" });
+    expect(await add("%@example.com")).toEqual({ error: "no-account" });
+    expect((await add("jane.doe@example.com")).changedMember?.id).toBe(
+      added.id,
+    );
+  });
+
+  it("reports an unknown email or an existing member", async () => {
+    const { owner, member, circle } = await createCircleWithMember();
+    const add = (email: string) =>
+      prismaClient.circle.addMemberByEmail({
+        userId: owner.id,
+        circleId: circle.id,
+        email,
+      });
+
+    expect(await add("nobody@example.com")).toEqual({ error: "no-account" });
+    expect(await add(member.email!)).toEqual({ error: "already-member" });
+  });
+
+  it("refuses anyone but the creator", async () => {
+    const { member, circle } = await createCircleWithMember();
+    const outsider = await createUser();
+
+    for (const userId of [member.id, outsider.id, undefined]) {
+      expect(
+        await prismaClient.circle.addMemberByEmail({
+          userId,
+          circleId: circle.id,
+          email: outsider.email!,
+        }),
+      ).toEqual({ error: "forbidden" });
+    }
+    expect(await memberIds(circle.id)).not.toContain(outsider.id);
+  });
+});
+
+describe("circleModel.removeMember", () => {
+  it("removes only that member and their read state", async () => {
+    const { owner, member, circle, topic } = await createCircleWithMember();
+
+    const result = await prismaClient.circle.removeMember({
+      userId: owner.id,
+      circleId: circle.id,
+      memberId: member.id,
+    });
+
+    expect(result.changedMember?.id).toBe(member.id);
+    expect(await memberIds(circle.id)).toEqual([owner.id]);
+    const rows = await prismaClient.topicReadState.findMany({
+      where: { topicId: topic.id },
+    });
+    expect(rows.map((r) => r.userId)).toEqual([owner.id]);
+  });
+
+  it("refuses anyone but the creator, and never removes the creator", async () => {
+    const { owner, member, circle } = await createCircleWithMember();
+    const remove = (userId: string, memberId: string) =>
+      prismaClient.circle.removeMember({
+        userId,
+        circleId: circle.id,
+        memberId,
+      });
+
+    expect(await remove(member.id, owner.id)).toEqual({ error: "forbidden" });
+    expect(await remove(owner.id, owner.id)).toEqual({ error: "forbidden" });
+    expect(await memberIds(circle.id)).toEqual([owner.id, member.id].sort());
+  });
+
+  it("reports someone who already left", async () => {
+    const { owner, circle } = await createCircleWithMember();
+    const outsider = await createUser();
+
+    expect(
+      await prismaClient.circle.removeMember({
+        userId: owner.id,
+        circleId: circle.id,
+        memberId: outsider.id,
+      }),
+    ).toEqual({ error: "not-member" });
   });
 });
 

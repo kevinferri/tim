@@ -8,13 +8,20 @@ vi.mock("@/lib/prisma/client", () => ({
     circle: {
       upsertForUser: vi.fn(),
       deleteByIdForUser: vi.fn(),
+      addMemberByEmail: vi.fn(),
+      removeMember: vi.fn(),
     },
   },
 }));
 
 import { getLoggedInUserId } from "@/lib/session";
 import { prismaClient } from "@/lib/prisma/client";
-import { upsertCircle, deleteCircle } from "./circles";
+import {
+  addCircleMember,
+  deleteCircle,
+  removeCircleMember,
+  upsertCircle,
+} from "./circles";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -91,5 +98,42 @@ describe("deleteCircle", () => {
       circleId: "circle-1",
     });
     expect(result).toBe(true);
+  });
+});
+
+describe("addCircleMember", () => {
+  it("rejects something that isn't an email", async () => {
+    vi.mocked(getLoggedInUserId).mockResolvedValue("user-1");
+
+    expect(
+      await addCircleMember({ circleId: "circle-1", email: "not an email" }),
+    ).toEqual({ error: "invalid-email" });
+    expect(prismaClient.circle.addMemberByEmail).not.toHaveBeenCalled();
+  });
+
+  it("passes the logged-in user and a trimmed email to the model", async () => {
+    vi.mocked(getLoggedInUserId).mockResolvedValue("user-1");
+
+    await addCircleMember({ circleId: "circle-1", email: " a@example.com " });
+
+    expect(prismaClient.circle.addMemberByEmail).toHaveBeenCalledWith({
+      userId: "user-1",
+      circleId: "circle-1",
+      email: "a@example.com",
+    });
+  });
+});
+
+describe("removeCircleMember", () => {
+  it("passes the logged-in user to the model", async () => {
+    vi.mocked(getLoggedInUserId).mockResolvedValue("user-1");
+
+    await removeCircleMember({ circleId: "circle-1", memberId: "user-2" });
+
+    expect(prismaClient.circle.removeMember).toHaveBeenCalledWith({
+      userId: "user-1",
+      circleId: "circle-1",
+      memberId: "user-2",
+    });
   });
 });
