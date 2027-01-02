@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { INVITE_LIFETIME_MINUTES } from "@/lib/constants";
 import { prismaClient } from "@/lib/prisma/client";
 import { Prisma, Topic } from "@prisma/client";
 
@@ -24,6 +25,13 @@ type CircleWithRelations = Prisma.CircleGetPayload<{
   include: typeof CIRCLE_SELECT;
 }>;
 
+const MEMBER_SELECT = {
+  id: true,
+  name: true,
+  displayName: true,
+  imageUrl: true,
+} as const;
+
 const MEMBER_CHANGE_SELECT = {
   ...CIRCLE_SELECT,
   defaultTopicId: true,
@@ -34,13 +42,18 @@ type MemberChangeResult<E extends string> =
   | {
       error?: undefined;
       data: Prisma.CircleGetPayload<{ select: typeof MEMBER_CHANGE_SELECT }>;
-      changedMember: { id: string; displayName: string };
+      changedMember: Prisma.UserGetPayload<{ select: typeof MEMBER_SELECT }>;
     };
 
 // `in`, not `equals`: insensitive `equals` becomes ILIKE, where an email's "_" matches any character.
 const emailIn = (emails: string[]) => ({
   in: emails,
   mode: "insensitive" as const,
+});
+
+const activeInvite = (token: string) => ({
+  inviteToken: token,
+  inviteExpiresAt: { gt: new Date() },
 });
 
 async function connectMember(where: Prisma.CircleWhereUniqueInput, id: string) {
@@ -162,14 +175,13 @@ export const circleModel = {
     return Boolean(foundCircle);
   },
 
-  // Members are only set on create; after that they change through addMemberByEmail and removeMember, so saving a stale settings form can't drop anyone.
+  // Never touches an existing circle's members, so saving a stale settings form can't drop anyone.
   async upsertForUser({
     userId,
     circleId,
     name,
     description,
     imageUrl,
-    memberEmails,
     defaultTopicName,
   }: {
     userId?: string;
@@ -177,7 +189,6 @@ export const circleModel = {
     name: string;
     description: string | null;
     imageUrl: string | null;
-    memberEmails: string | null;
     defaultTopicName: string | null;
   }) {
     if (!userId) return false;
@@ -196,25 +207,6 @@ export const circleModel = {
       : undefined;
 
     if (existingCircle && existingCircle.userId !== userId) return false;
-
-    const emails = existingCircle
-      ? []
-      : (memberEmails ?? "")
-          .split(",")
-          .map((email) => email.trim())
-          .filter(Boolean);
-    const members = emails.length
-      ? await prismaClient.user.findMany({
-          where: { email: emailIn(emails) },
-          select: { id: true, email: true },
-        })
-      : [];
-    const foundEmails = new Set(
-      members.map(({ email }) => email?.toLowerCase()),
-    );
-    const unknownEmails = emails.filter(
-      (email) => !foundEmails.has(email.toLowerCase()),
-    );
 
     let newCircle: Partial<CircleWithRelations> = {};
     let defaultTopic: Partial<Topic> = {};
@@ -238,9 +230,7 @@ export const circleModel = {
           newCircle = await tx.circle.create({
             data: {
               ...data,
-              members: {
-                connect: [{ id: userId }, ...members.map(({ id }) => ({ id }))],
-              },
+              members: { connect: { id: userId } },
             },
             select: CIRCLE_SELECT,
           });
@@ -276,7 +266,6 @@ export const circleModel = {
         ...newCircle,
         defaultTopicId: defaultTopic?.id ?? existingCircle?.defaultTopicId,
       },
-      unknownEmails,
     };
   },
 
@@ -301,7 +290,7 @@ export const circleModel = {
 
     const user = await prismaClient.user.findFirst({
       where: { email: emailIn([email]) },
-      select: { id: true, displayName: true },
+      select: MEMBER_SELECT,
     });
     if (!user) return { error: "no-account" };
 
@@ -324,7 +313,7 @@ export const circleModel = {
     if (!userId) return null;
 
     const circle = await prismaClient.circle.findUnique({
-      where: { inviteToken: token },
+      where: activeInvite(token),
       select: {
         id: true,
         name: true,
@@ -355,7 +344,7 @@ export const circleModel = {
     const user = userId
       ? await prismaClient.user.findUnique({
           where: { id: userId },
-          select: { id: true, displayName: true },
+          select: MEMBER_SELECT,
         })
       : null;
     if (!user) return { error: "forbidden" };
@@ -365,10 +354,10 @@ export const circleModel = {
     if (circle.isMember) return { error: "already-member" };
 
     try {
-      const data = await connectMember({ inviteToken: token }, user.id);
+      const data = await connectMember(activeInvite(token), user.id);
       return { data, changedMember: user };
     } catch (err) {
-      // P2016, not P2025, when the circle is missing from a nested connect: the link was reset since the check above.
+      // P2016, not P2025, when the circle is missing from a nested connect: the link was replaced or expired since the check above.
       if (
         err instanceof Prisma.PrismaClientKnownRequestError &&
         err.code === "P2016"
@@ -377,6 +366,28 @@ export const circleModel = {
       }
       throw err;
     }
+  },
+
+  // Replaces any current link.
+  async createInvite({
+    userId,
+    circleId,
+  }: {
+    userId?: string;
+    circleId: string;
+  }) {
+    if (!userId) return false;
+
+    const { count } = await prismaClient.circle.updateMany({
+      where: { id: circleId, userId },
+      data: {
+        inviteToken: randomUUID(),
+        inviteExpiresAt: new Date(
+          Date.now() + INVITE_LIFETIME_MINUTES * 60_000,
+        ),
+      },
+    });
+    return count > 0;
   },
 
   async removeMember({
@@ -396,7 +407,7 @@ export const circleModel = {
       select: {
         members: {
           where: { id: memberId },
-          select: { id: true, displayName: true },
+          select: MEMBER_SELECT,
         },
       },
     });
@@ -405,9 +416,10 @@ export const circleModel = {
     const [member] = circle.members;
     if (!member) return { error: "not-member" };
 
-    // A new invite link, or they could rejoin with the old one.
+    // Cancels the invite link, or they could rejoin with it.
     const data = await disconnectMember(circleId, memberId, {
-      inviteToken: randomUUID(),
+      inviteToken: null,
+      inviteExpiresAt: null,
     });
     return { data, changedMember: member };
   },
@@ -427,7 +439,7 @@ export const circleModel = {
         userId: true,
         members: {
           where: { id: userId },
-          select: { id: true, displayName: true },
+          select: MEMBER_SELECT,
         },
       },
     });

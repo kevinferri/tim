@@ -8,7 +8,6 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -29,8 +28,7 @@ import { Alert, AlertTitle } from "@/components/ui/alert";
 import { SocketEvent, useSocketEmit } from "@/components/socket/use-socket";
 import { getInitials } from "@/components/ui/user-avatar";
 import { uploadMedia } from "@/actions/media";
-import { toBase64 } from "@/lib/utils";
-import { toast } from "@/components/ui/use-toast";
+import { cn, toBase64 } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   CircleMembersPanel,
@@ -45,8 +43,9 @@ import {
 } from "@/components/circles/circle-settings-store";
 
 // One height for every tab, so switching doesn't resize the dialog. The negative margin leaves room for focus rings inside the scroll area.
-const TAB_CONTENT =
-  "-mx-2 flex h-[min(24rem,60dvh)] flex-col overflow-y-auto px-2 pt-4 themed-scrollbar data-[state=inactive]:hidden";
+const PANEL =
+  "-mx-2 flex h-[min(24rem,60dvh)] flex-col overflow-y-auto px-2 themed-scrollbar";
+const TAB_CONTENT = cn(PANEL, "pt-4 data-[state=inactive]:hidden");
 
 type Props = {
   trigger?: React.ReactNode;
@@ -62,6 +61,12 @@ export const UpsertCircleForm = ({ trigger, existingCircle }: Props) => {
   const self = useSelf();
   const upsertedCircle = useSocketEmit(SocketEvent.UpsertedCircle);
   const [createOpen, setCreateOpen] = useState(false);
+  // Set once the circle exists, which moves the dialog on to adding people.
+  const [created, setCreated] = useState<{
+    id: string;
+    name: string;
+    members: CircleMemberSummary[];
+  } | null>(null);
   const { tab, setTab } = useCircleSettings();
   const [nameCheck, setNameCheck] = useState(existingCircle?.name ?? "");
   const [submitting, setSubmitting] = useState(false);
@@ -77,8 +82,12 @@ export const UpsertCircleForm = ({ trigger, existingCircle }: Props) => {
   const isEdit = !!existingCircle;
   const isCreator = !existingCircle || existingCircle.userId === self.id;
   const open = isEdit ? tab !== null : createOpen;
-  const setOpen = (next: boolean) =>
-    isEdit ? setTab(next ? "general" : null) : setCreateOpen(next);
+  const setOpen = (next: boolean) => {
+    if (isEdit) return setTab(next ? "general" : null);
+    // On opening, not closing: clearing it then would flash the form as the dialog fades out.
+    if (next) setCreated(null);
+    setCreateOpen(next);
+  };
 
   // Otherwise leaving the circle with settings open would reopen them in the next one.
   useEffect(() => {
@@ -113,7 +122,15 @@ export const UpsertCircleForm = ({ trigger, existingCircle }: Props) => {
         const resp = await upsertCircle(formData);
 
         setSubmitting(false);
-        setOpen(false);
+        if (!isEdit && resp && resp.data.id) {
+          setCreated({
+            id: resp.data.id,
+            name: resp.data.name ?? "",
+            members: [self],
+          });
+        } else {
+          setOpen(false);
+        }
 
         if (resp) {
           const memberIds = (resp.data.members ?? []).map(({ id }) => id);
@@ -128,13 +145,6 @@ export const UpsertCircleForm = ({ trigger, existingCircle }: Props) => {
             defaultTopicId: resp.data.defaultTopicId,
             isEdit,
           });
-
-          if (resp.unknownEmails.length) {
-            toast({
-              title: "Some people weren't added",
-              description: `No Tim account with: ${resp.unknownEmails.join(", ")}`,
-            });
-          }
         }
       }}
     >
@@ -175,18 +185,6 @@ export const UpsertCircleForm = ({ trigger, existingCircle }: Props) => {
               id="defaultTopicName"
               name="defaultTopicName"
               defaultValue="General"
-            />
-          </div>
-        )}
-        {!existingCircle && (
-          <div>
-            <Label htmlFor="members">
-              Add friends by email (separate with commas)
-            </Label>
-            <Input
-              id="members"
-              name="members"
-              placeholder="name@gmail.com, name2@gmail.com"
             />
           </div>
         )}
@@ -279,8 +277,8 @@ export const UpsertCircleForm = ({ trigger, existingCircle }: Props) => {
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        {/* Settings have no description; undefined tells Radix that's on purpose. */}
-        <DialogContent {...(isEdit && { "aria-describedby": undefined })}>
+        {/* There's no description; undefined tells Radix that's on purpose. */}
+        <DialogContent aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>
               {isEdit ? (
@@ -288,15 +286,15 @@ export const UpsertCircleForm = ({ trigger, existingCircle }: Props) => {
                   Settings for{" "}
                   <span className="font-pronounced">{existingCircle.name}</span>
                 </>
+              ) : created ? (
+                <>
+                  Add people to{" "}
+                  <span className="font-pronounced">{created.name}</span>
+                </>
               ) : (
                 "Create a new circle"
               )}
             </DialogTitle>
-            {!isEdit && (
-              <DialogDescription>
-                Invite friends to your circle to start communicating.
-              </DialogDescription>
-            )}
           </DialogHeader>
           {existingCircle ? (
             <Tabs
@@ -349,6 +347,30 @@ export const UpsertCircleForm = ({ trigger, existingCircle }: Props) => {
                 )}
               </TabsContent>
             </Tabs>
+          ) : created ? (
+            <div className={PANEL}>
+              <CircleMembersPanel
+                circleId={created.id}
+                creatorId={self.id}
+                members={created.members}
+                // The submitted form took focus with it, which would leave a ring around the whole dialog.
+                autoFocusInvite
+                onChange={(member, verb) =>
+                  setCreated({
+                    ...created,
+                    members:
+                      verb === "Added"
+                        ? [...created.members, member]
+                        : created.members.filter(({ id }) => id !== member.id),
+                  })
+                }
+              />
+              <CircleDialogFooter>
+                <Button type="button" onClick={() => setOpen(false)}>
+                  Done
+                </Button>
+              </CircleDialogFooter>
+            </div>
           ) : (
             detailsForm
           )}

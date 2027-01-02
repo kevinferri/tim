@@ -14,7 +14,6 @@ const upsertCircleSchema = z.object({
   circleId: z.string().nullable(),
   description: z.string().nullable(),
   imageUrl: z.string().nullable(),
-  members: z.string().nullable(),
   defaultTopicName: z.string().nullable(),
 });
 
@@ -26,7 +25,6 @@ export async function upsertCircle(formData: FormData) {
     circleId: formData.get("circleId"),
     description: formData.get("description"),
     imageUrl: formData.get("imageUrl"),
-    members: formData.get("members"),
     defaultTopicName: formData.get("defaultTopicName"),
   });
 
@@ -38,7 +36,6 @@ export async function upsertCircle(formData: FormData) {
     name: validatedFields.data.name,
     description: validatedFields.data.description,
     imageUrl: validatedFields.data.imageUrl,
-    memberEmails: validatedFields.data.members,
     defaultTopicName: validatedFields.data.defaultTopicName,
   });
 }
@@ -82,6 +79,12 @@ export async function removeCircleMember(
   if (!validated.success) return { error: "forbidden" as const };
 
   return await prismaClient.circle.removeMember({ userId, ...validated.data });
+}
+
+export async function createCircleInvite({ circleId }: { circleId: string }) {
+  const userId = await getLoggedInUserId();
+
+  return await prismaClient.circle.createInvite({ userId, circleId });
 }
 
 const joinCircleSchema = z.object({ token: z.string().uuid() });

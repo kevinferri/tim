@@ -141,7 +141,6 @@ describe("circleModel.upsertForUser", () => {
       name: "New Circle",
       description: null,
       imageUrl: null,
-      memberEmails: null,
       defaultTopicName: null,
     });
 
@@ -158,9 +157,8 @@ describe("circleModel.upsertForUser", () => {
     expect(topic?.circleId).toBe(result.data.id);
   });
 
-  it("seeds read state for the default topic's initial members", async () => {
+  it("seeds read state for the default topic", async () => {
     const owner = await createUser();
-    const member = await createUser();
 
     const result = await prismaClient.circle.upsertForUser({
       userId: owner.id,
@@ -168,7 +166,6 @@ describe("circleModel.upsertForUser", () => {
       name: "New Circle",
       description: null,
       imageUrl: null,
-      memberEmails: member.email,
       defaultTopicName: null,
     });
 
@@ -177,9 +174,8 @@ describe("circleModel.upsertForUser", () => {
     const rows = await prismaClient.topicReadState.findMany({
       where: { topicId: result.data.defaultTopicId! },
     });
-    expect(rows.map((r) => r.userId).sort()).toEqual(
-      [owner.id, member.id].sort(),
-    );
+    expect(rows.map((r) => r.userId)).toEqual([owner.id]);
+    expect(await memberIds(result.data.id!)).toEqual([owner.id]);
   });
 
   it("leaves members and their read state alone when editing", async () => {
@@ -191,7 +187,6 @@ describe("circleModel.upsertForUser", () => {
       name: "Renamed",
       description: null,
       imageUrl: null,
-      memberEmails: null,
       defaultTopicName: null,
     });
 
@@ -203,28 +198,6 @@ describe("circleModel.upsertForUser", () => {
         where: { topicId: topic.id, userId: member.id },
       }),
     ).toBe(1);
-  });
-
-  it("adds people by email on create and reports emails with no account", async () => {
-    const owner = await createUser();
-    const member = await createUser({ email: "friend@example.com" });
-    const capitalized = await createUser({ email: "Pal@Example.com" });
-
-    const result = await prismaClient.circle.upsertForUser({
-      userId: owner.id,
-      circleId: null,
-      name: "New Circle",
-      description: null,
-      imageUrl: null,
-      memberEmails: "Friend@example.com,pal@example.com,nobody@example.com, ",
-      defaultTopicName: null,
-    });
-
-    if (result === false) throw new Error("expected circle to be created");
-    expect(result.unknownEmails).toEqual(["nobody@example.com"]);
-    expect(await memberIds(result.data.id!)).toEqual(
-      [owner.id, member.id, capitalized.id].sort(),
-    );
   });
 
   it("refuses to update a circle the user doesn't own", async () => {
@@ -244,7 +217,6 @@ describe("circleModel.upsertForUser", () => {
       name: "Hijacked",
       description: null,
       imageUrl: null,
-      memberEmails: null,
       defaultTopicName: null,
     });
 
@@ -368,27 +340,47 @@ describe("circleModel.removeMember", () => {
 });
 
 describe("circle invites", () => {
-  async function inviteToken(circleId: string) {
-    const circle = await prismaClient.circle.findUniqueOrThrow({
+  const getInvite = (circleId: string) =>
+    prismaClient.circle.findUniqueOrThrow({
       where: { id: circleId },
-      select: { inviteToken: true },
+      select: { inviteToken: true, inviteExpiresAt: true },
     });
-    return circle.inviteToken;
+
+  async function createInvite(circle: { id: string; userId: string }) {
+    await prismaClient.circle.createInvite({
+      userId: circle.userId,
+      circleId: circle.id,
+    });
+    return (await getInvite(circle.id)).inviteToken!;
   }
 
-  it("gives every circle its own token", async () => {
-    const first = await createCircleWithMember();
-    const second = await createCircleWithMember();
+  it("makes links that stop working after an hour", async () => {
+    const { circle } = await createCircleWithMember();
+    const { id: userId } = await createUser();
+    expect((await getInvite(circle.id)).inviteToken).toBeNull();
 
-    expect(await inviteToken(first.circle.id)).not.toBe(
-      await inviteToken(second.circle.id),
-    );
+    const token = await createInvite(circle);
+    const { inviteExpiresAt } = await getInvite(circle.id);
+    const minutesLeft = (inviteExpiresAt!.getTime() - Date.now()) / 60_000;
+    expect(minutesLeft).toBeGreaterThan(59);
+    expect(minutesLeft).toBeLessThanOrEqual(60);
+
+    await prismaClient.circle.update({
+      where: { id: circle.id },
+      data: { inviteExpiresAt: new Date(Date.now() - 1) },
+    });
+    expect(
+      await prismaClient.circle.getByInviteToken({ userId, token }),
+    ).toBeNull();
+    expect(
+      await prismaClient.circle.joinByInviteToken({ userId, token }),
+    ).toEqual({ error: "invalid-invite" });
   });
 
   it("previews only the name, picture and member count", async () => {
     const { member, circle } = await createCircleWithMember();
     const outsider = await createUser();
-    const token = await inviteToken(circle.id);
+    const token = await createInvite(circle);
     const preview = (userId?: string) =>
       prismaClient.circle.getByInviteToken({ userId, token });
 
@@ -409,7 +401,7 @@ describe("circle invites", () => {
 
     const result = await prismaClient.circle.joinByInviteToken({
       userId: joiner.id,
-      token: await inviteToken(circle.id),
+      token: await createInvite(circle),
     });
 
     expect(result.changedMember?.id).toBe(joiner.id);
@@ -425,7 +417,7 @@ describe("circle invites", () => {
 
   it("refuses an unknown token, a member, and signed-out users", async () => {
     const { member, circle } = await createCircleWithMember();
-    const token = await inviteToken(circle.id);
+    const token = await createInvite(circle);
     const join = (userId: string | undefined, token: string) =>
       prismaClient.circle.joinByInviteToken({ userId, token });
 
@@ -438,7 +430,7 @@ describe("circle invites", () => {
 
   it("stops a removed member rejoining with the old link, but not one who left", async () => {
     const { owner, member, circle } = await createCircleWithMember();
-    const token = await inviteToken(circle.id);
+    const token = await createInvite(circle);
     const rejoin = () =>
       prismaClient.circle.joinByInviteToken({ userId: member.id, token });
 
@@ -454,7 +446,29 @@ describe("circle invites", () => {
     expect(await memberIds(circle.id)).toEqual([owner.id]);
   });
 
-  it("treats a link that's reset mid-join as dead", async () => {
+  it("lets only the creator make a link, which kills the old one", async () => {
+    const { owner, member, circle } = await createCircleWithMember();
+    const outsider = await createUser();
+    const token = await createInvite(circle);
+    const create = (userId?: string) =>
+      prismaClient.circle.createInvite({ userId, circleId: circle.id });
+
+    for (const userId of [member.id, outsider.id, undefined]) {
+      expect(await create(userId)).toBe(false);
+    }
+    expect((await getInvite(circle.id)).inviteToken).toBe(token);
+
+    expect(await create(owner.id)).toBe(true);
+    expect((await getInvite(circle.id)).inviteToken).not.toBe(token);
+    expect(
+      await prismaClient.circle.joinByInviteToken({
+        userId: outsider.id,
+        token,
+      }),
+    ).toEqual({ error: "invalid-invite" });
+  });
+
+  it("treats a link that's replaced mid-join as dead", async () => {
     const { owner, circle } = await createCircleWithMember();
     const joiner = await createUser();
     // The check passes, then the token is gone by the time of the update.

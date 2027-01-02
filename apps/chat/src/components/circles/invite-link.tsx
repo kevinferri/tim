@@ -1,0 +1,196 @@
+"use client";
+
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { createCircleInvite } from "@/actions/circles";
+import type { CircleInvite } from "@/app/api/circles/[circleId]/invite/route";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { INVITE_LIFETIME_MINUTES } from "@/lib/constants";
+import { useNow } from "@/lib/hooks/use-now";
+import { cn } from "@/lib/utils";
+
+export const inviteQueryKey = (circleId: string) => ["circle-invite", circleId];
+
+async function fetchInvite(circleId: string) {
+  const res = await fetch(`/api/circles/${circleId}/invite`);
+  if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
+  return ((await res.json()) as { invite: CircleInvite | null }).invite;
+}
+
+type Props = {
+  circleId: string;
+  autoFocus?: boolean;
+};
+
+export function InviteLink({ circleId, autoFocus }: Props) {
+  const queryClient = useQueryClient();
+  const now = useNow();
+  const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [justCreated, setJustCreated] = useState(false);
+  const [result, setResult] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
+
+  const { data, isFetching, isError } = useQuery({
+    queryKey: inviteQueryKey(circleId),
+    queryFn: () => fetchInvite(circleId),
+    refetchOnMount: "always",
+  });
+
+  // useNow can lag by a minute, which would show a new link as lasting 61.
+  const minutesLeft =
+    data && now !== null
+      ? Math.min(
+          INVITE_LIFETIME_MINUTES,
+          Math.ceil((Date.parse(data.expiresAt) - now) / 60_000),
+        )
+      : 0;
+  const isActive = minutesLeft > 0;
+  // Blank while refetching, so a link that was just cancelled can't be copied.
+  const link =
+    data && isActive && !isFetching
+      ? `${window.location.origin}/invite/${data.token}`
+      : "";
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setResult({ text: "Link copied.", isError: false });
+    } catch {
+      setResult({ text: "Couldn’t copy the link.", isError: true });
+    }
+  }
+
+  async function handleCreate() {
+    setPending(true);
+    setResult(null);
+    try {
+      if (!(await createCircleInvite({ circleId }))) throw new Error();
+      await queryClient.invalidateQueries({
+        queryKey: inviteQueryKey(circleId),
+      });
+      setJustCreated(true);
+      setConfirming(false);
+    } catch {
+      setResult({
+        text: "Something went wrong. Please try again.",
+        isError: true,
+      });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const expiry = isActive
+    ? `Expires in ${minutesLeft} ${minutesLeft === 1 ? "minute" : "minutes"}.`
+    : "";
+  const error = result?.isError
+    ? result.text
+    : isError
+      ? "Couldn’t load the link."
+      : null;
+  const activeText = confirming
+    ? "The current link will stop working."
+    : [result?.text, expiry].filter(Boolean).join(" ");
+  const status = error ?? (isActive ? activeText : "");
+
+  return (
+    <div>
+      <Label htmlFor="invite-link">Invite link</Label>
+      <div className="flex gap-2">
+        {!isActive && !isFetching ? (
+          <Button
+            key="create"
+            id="invite-link"
+            variant="outline"
+            type="button"
+            autoFocus={autoFocus}
+            disabled={pending}
+            onClick={handleCreate}
+          >
+            Create invite link
+          </Button>
+        ) : (
+          <Input
+            id="invite-link"
+            readOnly
+            autoFocus={autoFocus}
+            value={link}
+            onFocus={(event) => event.target.select()}
+          />
+        )}
+        {isActive && confirming && (
+          <>
+            <Button
+              key="cancel"
+              variant="ghost"
+              type="button"
+              // Not on New link: a held Enter would confirm straight away.
+              autoFocus
+              onClick={() => {
+                setConfirming(false);
+                setResult(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              key="confirm"
+              variant="destructive"
+              type="button"
+              disabled={pending}
+              onClick={(event) => {
+                // This sits where the first New link button was, so a double-click there would land here.
+                if (event.detail > 1) return;
+                handleCreate();
+              }}
+            >
+              New link
+            </Button>
+          </>
+        )}
+        {isActive && !confirming && (
+          <>
+            <Button
+              key="copy"
+              variant="outline"
+              type="button"
+              // The button that made the link is gone, and took focus with it.
+              autoFocus={justCreated}
+              disabled={!link}
+              onClick={handleCopy}
+            >
+              Copy
+            </Button>
+            <Button
+              key="new"
+              variant="ghost"
+              type="button"
+              onClick={() => {
+                setConfirming(true);
+                setResult(null);
+              }}
+            >
+              New link
+            </Button>
+          </>
+        )}
+      </div>
+      <p
+        role="status"
+        className={cn(
+          "text-sm",
+          status && "pt-2",
+          error ? "text-red-600 dark:text-red-400" : "text-muted-foreground",
+        )}
+      >
+        {status}
+      </p>
+    </div>
+  );
+}
