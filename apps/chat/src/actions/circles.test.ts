@@ -165,6 +165,19 @@ describe("joinCircle", () => {
 });
 
 describe("createCircleInvite", () => {
+  it("rejects anything but a circle id, which Prisma would read as a wider filter", async () => {
+    vi.mocked(getLoggedInUserId).mockResolvedValue("user-1");
+
+    for (const circleId of [undefined, { not: "x" }]) {
+      expect(
+        await createCircleInvite({ circleId } as unknown as {
+          circleId: string;
+        }),
+      ).toBe(false);
+    }
+    expect(prismaClient.circle.createInvite).not.toHaveBeenCalled();
+  });
+
   it("passes the logged-in user to the model", async () => {
     vi.mocked(getLoggedInUserId).mockResolvedValue("user-1");
 

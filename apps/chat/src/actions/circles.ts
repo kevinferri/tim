@@ -81,10 +81,17 @@ export async function removeCircleMember(
   return await prismaClient.circle.removeMember({ userId, ...validated.data });
 }
 
-export async function createCircleInvite({ circleId }: { circleId: string }) {
-  const userId = await getLoggedInUserId();
+const createCircleInviteSchema = z.object({ circleId: z.string().min(1) });
 
-  return await prismaClient.circle.createInvite({ userId, circleId });
+export async function createCircleInvite(
+  input: z.input<typeof createCircleInviteSchema>,
+) {
+  const userId = await getLoggedInUserId();
+  const validated = createCircleInviteSchema.safeParse(input);
+
+  if (!validated.success) return false;
+
+  return await prismaClient.circle.createInvite({ userId, ...validated.data });
 }
 
 const joinCircleSchema = z.object({ token: z.string().uuid() });

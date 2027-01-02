@@ -31,9 +31,12 @@ type Props = {
   creatorId: string;
   members: CircleMemberSummary[];
   autoFocusInvite?: boolean;
-  // For a list the page refresh doesn't cover.
-  onChange?: (member: CircleMemberSummary, verb: "Added" | "Removed") => void;
 };
+
+export const membersQueryKey = (circleId: string) => [
+  "circle-members",
+  circleId,
+];
 
 const ERRORS: Record<NonNullable<MemberChange["error"]>, string> = {
   "invalid-email": "Enter a valid email address.",
@@ -48,7 +51,6 @@ export function CircleMembersPanel({
   creatorId,
   members,
   autoFocusInvite,
-  onChange,
 }: Props) {
   const queryClient = useQueryClient();
   const self = useSelf();
@@ -87,7 +89,7 @@ export function CircleMembersPanel({
       }
 
       upsertedCircle.emit(toMemberChangePayload(resp, verb));
-      onChange?.(resp.changedMember, verb);
+      queryClient.invalidateQueries({ queryKey: membersQueryKey(circleId) });
       // Removing someone cancels the link.
       if (verb === "Removed") {
         queryClient.invalidateQueries({ queryKey: inviteQueryKey(circleId) });

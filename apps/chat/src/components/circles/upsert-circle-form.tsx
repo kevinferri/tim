@@ -30,6 +30,7 @@ import { getInitials } from "@/components/ui/user-avatar";
 import { uploadMedia } from "@/actions/media";
 import { cn, toBase64 } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { NewCircleMembers } from "@/components/circles/new-circle-members";
 import {
   CircleMembersPanel,
   CircleMemberSummary,
@@ -65,7 +66,6 @@ export const UpsertCircleForm = ({ trigger, existingCircle }: Props) => {
   const [created, setCreated] = useState<{
     id: string;
     name: string;
-    members: CircleMemberSummary[];
   } | null>(null);
   const { tab, setTab } = useCircleSettings();
   const [nameCheck, setNameCheck] = useState(existingCircle?.name ?? "");
@@ -126,7 +126,6 @@ export const UpsertCircleForm = ({ trigger, existingCircle }: Props) => {
           setCreated({
             id: resp.data.id,
             name: resp.data.name ?? "",
-            members: [self],
           });
         } else {
           setOpen(false);
@@ -349,22 +348,7 @@ export const UpsertCircleForm = ({ trigger, existingCircle }: Props) => {
             </Tabs>
           ) : created ? (
             <div className={PANEL}>
-              <CircleMembersPanel
-                circleId={created.id}
-                creatorId={self.id}
-                members={created.members}
-                // The submitted form took focus with it, which would leave a ring around the whole dialog.
-                autoFocusInvite
-                onChange={(member, verb) =>
-                  setCreated({
-                    ...created,
-                    members:
-                      verb === "Added"
-                        ? [...created.members, member]
-                        : created.members.filter(({ id }) => id !== member.id),
-                  })
-                }
-              />
+              <NewCircleMembers circleId={created.id} />
               <CircleDialogFooter>
                 <Button type="button" onClick={() => setOpen(false)}>
                   Done
