@@ -37,7 +37,7 @@ export function LeaveCirclePanel({ circleId, circleName, onLeft }: Props) {
       circleName={circleName}
       title="Leave this circle"
       description="You’ll lose access to its topics, messages, and highlights. Your messages stay."
-      confirmDescription="You’ll need to be added again to come back."
+      confirmDescription="You’ll need the invite link, or to be added again, to come back."
       onConfirm={handleLeave}
     />
   );

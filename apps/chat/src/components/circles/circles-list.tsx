@@ -38,6 +38,7 @@ type NewCircleHandlerProps = {
   defaultTopicId?: string;
   name: string;
   isEdit: boolean;
+  hasJoined?: boolean;
   hasLeft?: boolean;
   prevMembers: string[];
   members: string[];
@@ -123,6 +124,9 @@ export function CirclesList(props: Props) {
 
       if (!payload.isEdit || (isInCircle && !wasInCircle)) {
         joinRoom.emit({ id: payload.id, roomType: RoomType.Circle });
+
+        // They joined by link themselves, in this tab or another.
+        if (payload.hasJoined) return;
 
         toast({
           title: payload.isEdit ? `Added to a circle` : `New circle created`,

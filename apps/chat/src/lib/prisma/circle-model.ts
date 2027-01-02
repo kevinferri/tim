@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { prismaClient } from "@/lib/prisma/client";
 import { Prisma, Topic } from "@prisma/client";
 
@@ -42,12 +43,41 @@ const emailIn = (emails: string[]) => ({
   mode: "insensitive" as const,
 });
 
+async function connectMember(where: Prisma.CircleWhereUniqueInput, id: string) {
+  return prismaClient.$transaction(async (tx) => {
+    const updated = await tx.circle.update({
+      where,
+      data: { members: { connect: { id } } },
+      select: MEMBER_CHANGE_SELECT,
+    });
+
+    // A topic with no read-state row never shows as unread, so seed every topic they can now see.
+    const topics = await tx.topic.findMany({
+      where: { circleId: updated.id },
+      select: { id: true },
+    });
+    await tx.topicReadState.createMany({
+      data: topics.map((topic) => ({ topicId: topic.id, userId: id })),
+      skipDuplicates: true,
+    });
+
+    return updated;
+  });
+}
+
 // Former members keep no read state for a circle they can no longer see.
-async function disconnectMember(circleId: string, memberId: string) {
+async function disconnectMember(
+  circleId: string,
+  memberId: string,
+  circleData: Prisma.CircleUpdateInput = {},
+) {
   const [data] = await prismaClient.$transaction([
     prismaClient.circle.update({
       where: { id: circleId },
-      data: { members: { disconnect: { id: memberId } } },
+      data: {
+        ...circleData,
+        members: { disconnect: { id: memberId } },
+      },
       select: MEMBER_CHANGE_SELECT,
     }),
     prismaClient.topicReadState.deleteMany({
@@ -279,27 +309,74 @@ export const circleModel = {
       return { error: "already-member" };
     }
 
-    const data = await prismaClient.$transaction(async (tx) => {
-      const updated = await tx.circle.update({
-        where: { id: circleId },
-        data: { members: { connect: { id: user.id } } },
-        select: MEMBER_CHANGE_SELECT,
-      });
-
-      // A topic with no read-state row never shows as unread, so seed every topic they can now see.
-      const topics = await tx.topic.findMany({
-        where: { circleId },
-        select: { id: true },
-      });
-      await tx.topicReadState.createMany({
-        data: topics.map(({ id }) => ({ topicId: id, userId: user.id })),
-        skipDuplicates: true,
-      });
-
-      return updated;
-    });
+    const data = await connectMember({ id: circleId }, user.id);
 
     return { data, changedMember: user };
+  },
+
+  async getByInviteToken({
+    userId,
+    token,
+  }: {
+    userId?: string;
+    token: string;
+  }) {
+    if (!userId) return null;
+
+    const circle = await prismaClient.circle.findUnique({
+      where: { inviteToken: token },
+      select: {
+        id: true,
+        name: true,
+        imageUrl: true,
+        members: { where: { id: userId }, select: { id: true } },
+        _count: { select: { members: true } },
+      },
+    });
+    if (!circle) return null;
+
+    const { members, _count, ...rest } = circle;
+    return {
+      ...rest,
+      isMember: members.length > 0,
+      memberCount: _count.members,
+    };
+  },
+
+  async joinByInviteToken({
+    userId,
+    token,
+  }: {
+    userId?: string;
+    token: string;
+  }): Promise<
+    MemberChangeResult<"forbidden" | "invalid-invite" | "already-member">
+  > {
+    const user = userId
+      ? await prismaClient.user.findUnique({
+          where: { id: userId },
+          select: { id: true, displayName: true },
+        })
+      : null;
+    if (!user) return { error: "forbidden" };
+
+    const circle = await circleModel.getByInviteToken({ userId, token });
+    if (!circle) return { error: "invalid-invite" };
+    if (circle.isMember) return { error: "already-member" };
+
+    try {
+      const data = await connectMember({ inviteToken: token }, user.id);
+      return { data, changedMember: user };
+    } catch (err) {
+      // P2016, not P2025, when the circle is missing from a nested connect: the link was reset since the check above.
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2016"
+      ) {
+        return { error: "invalid-invite" };
+      }
+      throw err;
+    }
   },
 
   async removeMember({
@@ -328,7 +405,10 @@ export const circleModel = {
     const [member] = circle.members;
     if (!member) return { error: "not-member" };
 
-    const data = await disconnectMember(circleId, memberId);
+    // A new invite link, or they could rejoin with the old one.
+    const data = await disconnectMember(circleId, memberId, {
+      inviteToken: randomUUID(),
+    });
     return { data, changedMember: member };
   },
 

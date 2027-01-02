@@ -15,7 +15,7 @@ type SuccessfulChange = Extract<MemberChange, { error?: undefined }>;
 // Everyone in either list is told; whoever is in only one of them joins or leaves the circle's room.
 export function toMemberChangePayload(
   { data, changedMember }: Pick<SuccessfulChange, "data" | "changedMember">,
-  verb: "Added" | "Removed" | "Left",
+  verb: "Added" | "Removed" | "Joined" | "Left",
 ) {
   const members = data.members.map(({ id }) => id);
 
@@ -24,12 +24,13 @@ export function toMemberChangePayload(
     name: data.name,
     createdBy: data.createdBy,
     prevMembers:
-      verb === "Added"
+      verb === "Added" || verb === "Joined"
         ? members.filter((id) => id !== changedMember.id)
         : [...members, changedMember.id],
     members,
     defaultTopicId: data.defaultTopicId,
     isEdit: true,
+    hasJoined: verb === "Joined",
     hasLeft: verb === "Left",
   };
 }
