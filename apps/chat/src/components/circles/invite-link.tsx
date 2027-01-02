@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { createCircleInvite } from "@/actions/circles";
 import type { CircleInvite } from "@/app/api/circles/[circleId]/invite/route";
+import { SocketEvent, useSocketHandler } from "@/components/socket/use-socket";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,6 +40,14 @@ export function InviteLink({ circleId, autoFocus }: Props) {
     queryKey: inviteQueryKey(circleId),
     queryFn: () => fetchInvite(circleId),
     refetchOnMount: "always",
+    // A new link made in another tab or device sends no event.
+    refetchOnWindowFocus: "always",
+  });
+
+  // Someone may have been removed from another tab, which cancels the link.
+  useSocketHandler<{ id: string }>(SocketEvent.UpsertedCircle, ({ id }) => {
+    if (id !== circleId) return;
+    queryClient.invalidateQueries({ queryKey: inviteQueryKey(circleId) });
   });
 
   // useNow can be up to a minute behind the response.
