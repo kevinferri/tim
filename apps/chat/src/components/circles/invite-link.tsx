@@ -4,8 +4,13 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { createCircleInvite } from "@/actions/circles";
+import { useSelf } from "@/components/auth/self-provider";
 import type { CircleInvite } from "@/app/api/circles/[circleId]/invite/route";
-import { SocketEvent, useSocketHandler } from "@/components/socket/use-socket";
+import {
+  SocketEvent,
+  useSocketEmit,
+  useSocketHandler,
+} from "@/components/socket/use-socket";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +32,8 @@ type Props = {
 
 export function InviteLink({ circleId, autoFocus }: Props) {
   const queryClient = useQueryClient();
+  const self = useSelf();
+  const upsertedCircle = useSocketEmit(SocketEvent.UpsertedCircle);
   const now = useNow();
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
@@ -40,11 +47,11 @@ export function InviteLink({ circleId, autoFocus }: Props) {
     queryKey: inviteQueryKey(circleId),
     queryFn: () => fetchInvite(circleId),
     refetchOnMount: "always",
-    // A new link made in another tab or device sends no event.
+    // In case this tab was offline for the event below.
     refetchOnWindowFocus: "always",
   });
 
-  // Someone may have been removed from another tab, which cancels the link.
+  // Another tab or device may have replaced the link, or removed someone, which cancels it.
   useSocketHandler<{ id: string }>(SocketEvent.UpsertedCircle, ({ id }) => {
     if (id !== circleId) return;
     queryClient.invalidateQueries({ queryKey: inviteQueryKey(circleId) });
@@ -76,6 +83,14 @@ export function InviteLink({ circleId, autoFocus }: Props) {
     setResult(null);
     try {
       if (!(await createCircleInvite({ circleId }))) throw new Error();
+      // Only to the creator's own tabs: nobody else can see the link.
+      upsertedCircle.emit({
+        id: circleId,
+        createdBy: { id: self.id },
+        prevMembers: [self.id],
+        members: [self.id],
+        isEdit: true,
+      });
       await queryClient.invalidateQueries({
         queryKey: inviteQueryKey(circleId),
       });
