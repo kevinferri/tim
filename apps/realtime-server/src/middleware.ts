@@ -7,6 +7,19 @@ function invalidCredentialsError(next: (err?: ExtendedError) => void) {
   next(new Error("Invalid credentials"));
 }
 
+// Picks fields rather than spreading: socket.data.user is broadcast to other members.
+function toIdentity(payload: SocketUserIdentity): SocketUserIdentity {
+  return {
+    id: payload.id,
+    name: payload.name,
+    displayName: payload.displayName,
+    imageUrl: payload.imageUrl,
+    status: payload.status,
+    lastStatusUpdate: payload.lastStatusUpdate,
+    createdAt: payload.createdAt,
+  };
+}
+
 export function middleware(
   socket: AppSocket,
   next: (err?: ExtendedError) => void,
@@ -15,12 +28,14 @@ export function middleware(
   if (!token) return invalidCredentialsError(next);
 
   try {
-    const user = jwt.verify(token, process.env.JWT_SECRET, {
+    const payload = jwt.verify(token, process.env.JWT_SECRET, {
       algorithms: ["HS256"],
     }) as JwtPayload & SocketUserIdentity;
-    const state = getInitialActiveUserState();
 
-    socket.data.user = { ...user, state };
+    socket.data.user = {
+      ...toIdentity(payload),
+      state: getInitialActiveUserState(),
+    };
   } catch {
     return invalidCredentialsError(next);
   }

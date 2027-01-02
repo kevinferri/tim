@@ -5,11 +5,11 @@ import { DefaultEventsMap, Server, Socket } from "socket.io";
 // Don't widen this by importing Prisma's User type from @tim/db-types --
 // createdAt/lastStatusUpdate are typed there as Date, but a JWT payload is
 // JSON, so by the time jwt.verify() decodes it here they're ISO strings.
+// Broadcast to other members, so nothing private belongs here.
 export type SocketUserIdentity = {
   id: string;
   name: string | null;
   displayName: string;
-  email: string | null;
   imageUrl: string | null;
   status: string | null;
   lastStatusUpdate: string | null;
