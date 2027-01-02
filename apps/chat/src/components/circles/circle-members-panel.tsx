@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { addCircleMember, removeCircleMember } from "@/actions/circles";
 import { useSelf } from "@/components/auth/self-provider";
+import { InviteLink, inviteQueryKey } from "@/components/circles/invite-link";
 import {
   MemberChange,
   toMemberChangePayload,
@@ -28,17 +30,29 @@ type Props = {
   circleId: string;
   creatorId: string;
   members: CircleMemberSummary[];
+  autoFocusInvite?: boolean;
 };
+
+export const membersQueryKey = (circleId: string) => [
+  "circle-members",
+  circleId,
+];
 
 const ERRORS: Record<NonNullable<MemberChange["error"]>, string> = {
   "invalid-email": "Enter a valid email address.",
-  "no-account": "No account with that email. They need to sign up first.",
+  "no-account": "No account with that email. Send them an invite link instead.",
   "already-member": "They're already in this circle.",
   "not-member": "They're no longer in this circle.",
   forbidden: "Only the circle's creator can change its members.",
 };
 
-export function CircleMembersPanel({ circleId, creatorId, members }: Props) {
+export function CircleMembersPanel({
+  circleId,
+  creatorId,
+  members,
+  autoFocusInvite,
+}: Props) {
+  const queryClient = useQueryClient();
   const self = useSelf();
   const refresh = useCoalescedRefresh();
   const upsertedCircle = useSocketEmit(SocketEvent.UpsertedCircle);
@@ -75,6 +89,11 @@ export function CircleMembersPanel({ circleId, creatorId, members }: Props) {
       }
 
       upsertedCircle.emit(toMemberChangePayload(resp, verb));
+      queryClient.invalidateQueries({ queryKey: membersQueryKey(circleId) });
+      // Removing someone cancels the link.
+      if (verb === "Removed") {
+        queryClient.invalidateQueries({ queryKey: inviteQueryKey(circleId) });
+      }
       refresh();
       setResult({
         text: `${verb} ${resp.changedMember.displayName}.`,
@@ -98,6 +117,10 @@ export function CircleMembersPanel({ circleId, creatorId, members }: Props) {
         <p className="text-sm text-muted-foreground">
           Only the circle&rsquo;s creator can add or remove members.
         </p>
+      )}
+
+      {isCreator && (
+        <InviteLink circleId={circleId} autoFocus={autoFocusInvite} />
       )}
 
       {isCreator && (

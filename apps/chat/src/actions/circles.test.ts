@@ -12,6 +12,7 @@ vi.mock("@/lib/prisma/client", () => ({
       removeMember: vi.fn(),
       leave: vi.fn(),
       joinByInviteToken: vi.fn(),
+      createInvite: vi.fn(),
     },
   },
 }));
@@ -24,6 +25,7 @@ import {
   joinCircle,
   leaveCircle,
   removeCircleMember,
+  createCircleInvite,
   upsertCircle,
 } from "./circles";
 
@@ -49,7 +51,6 @@ describe("upsertCircle", () => {
         circleId: null,
         description: null,
         imageUrl: null,
-        members: null,
         defaultTopicName: null,
       }),
     );
@@ -70,7 +71,6 @@ describe("upsertCircle", () => {
         circleId: null,
         description: null,
         imageUrl: null,
-        members: "a@example.com, b@example.com",
         defaultTopicName: null,
       }),
     );
@@ -81,7 +81,6 @@ describe("upsertCircle", () => {
       name: "My Circle",
       description: null,
       imageUrl: null,
-      memberEmails: "a@example.com, b@example.com",
       defaultTopicName: null,
     });
     expect(result).toEqual({ data: { id: "circle-1" } });
@@ -161,6 +160,32 @@ describe("joinCircle", () => {
     expect(prismaClient.circle.joinByInviteToken).toHaveBeenCalledWith({
       userId: "user-1",
       token,
+    });
+  });
+});
+
+describe("createCircleInvite", () => {
+  it("rejects anything but a circle id, which Prisma would read as a wider filter", async () => {
+    vi.mocked(getLoggedInUserId).mockResolvedValue("user-1");
+
+    for (const circleId of [undefined, { not: "x" }]) {
+      expect(
+        await createCircleInvite({ circleId } as unknown as {
+          circleId: string;
+        }),
+      ).toBe(false);
+    }
+    expect(prismaClient.circle.createInvite).not.toHaveBeenCalled();
+  });
+
+  it("passes the logged-in user to the model", async () => {
+    vi.mocked(getLoggedInUserId).mockResolvedValue("user-1");
+
+    await createCircleInvite({ circleId: "circle-1" });
+
+    expect(prismaClient.circle.createInvite).toHaveBeenCalledWith({
+      userId: "user-1",
+      circleId: "circle-1",
     });
   });
 });
