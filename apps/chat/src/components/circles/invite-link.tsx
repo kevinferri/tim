@@ -198,7 +198,7 @@ export function InviteLink({ circleId, autoFocus }: Props) {
         {isActive && !confirming && (
           <Button
             key="new"
-            variant="ghost"
+            variant="outline"
             type="button"
             onClick={() => {
               setConfirming(true);
