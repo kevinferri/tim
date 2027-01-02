@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CopyIcon } from "@radix-ui/react-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { createCircleInvite } from "@/actions/circles";
@@ -15,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useNow } from "@/lib/hooks/use-now";
+import { PRESS } from "@/lib/press";
 import { cn } from "@/lib/utils";
 
 export const inviteQueryKey = (circleId: string) => ["circle-invite", circleId];
@@ -136,13 +138,32 @@ export function InviteLink({ circleId, autoFocus }: Props) {
             Create invite link
           </Button>
         ) : (
-          <Input
-            id="invite-link"
-            readOnly
-            autoFocus={autoFocus}
-            value={link}
-            onFocus={(event) => event.target.select()}
-          />
+          <div className="relative flex-1">
+            <Input
+              id="invite-link"
+              readOnly
+              autoFocus={autoFocus}
+              value={link}
+              className="pr-8"
+              onFocus={(event) => event.target.select()}
+            />
+            {isActive && !confirming && (
+              <button
+                type="button"
+                // The button that made the link is gone, and took focus with it.
+                autoFocus={justCreated}
+                disabled={!link}
+                onClick={handleCopy}
+                className={cn(
+                  "absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
+                  PRESS,
+                )}
+              >
+                <CopyIcon width={16} height={16} />
+                <span className="sr-only">Copy</span>
+              </button>
+            )}
+          </div>
         )}
         {isActive && confirming && (
           <>
@@ -175,30 +196,17 @@ export function InviteLink({ circleId, autoFocus }: Props) {
           </>
         )}
         {isActive && !confirming && (
-          <>
-            <Button
-              key="copy"
-              variant="outline"
-              type="button"
-              // The button that made the link is gone, and took focus with it.
-              autoFocus={justCreated}
-              disabled={!link}
-              onClick={handleCopy}
-            >
-              Copy
-            </Button>
-            <Button
-              key="new"
-              variant="ghost"
-              type="button"
-              onClick={() => {
-                setConfirming(true);
-                setResult(null);
-              }}
-            >
-              New link
-            </Button>
-          </>
+          <Button
+            key="new"
+            variant="outline"
+            type="button"
+            onClick={() => {
+              setConfirming(true);
+              setResult(null);
+            }}
+          >
+            New link
+          </Button>
         )}
       </div>
       <p
