@@ -74,11 +74,14 @@ async function getSocketConfig(user?: User) {
     throw new Error("JWT_SECRET is not set");
   }
 
-  const token = user
-    ? jwt.sign(user, process.env.JWT_SECRET as string, {
-        expiresIn: "24h",
-      })
-    : undefined;
+  let token: string | undefined;
+  if (user) {
+    // The realtime server shows this identity to other members, so the email stays out.
+    const { email: _email, ...identity } = user;
+    token = jwt.sign(identity, process.env.JWT_SECRET as string, {
+      expiresIn: "24h",
+    });
+  }
 
   return {
     jwt: token,

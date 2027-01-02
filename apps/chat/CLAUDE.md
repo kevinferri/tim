@@ -71,7 +71,7 @@ For local dev without Google OAuth, `src/app/api/dev/login/route.ts` mints a ses
 
 ### Root layout branches on auth state
 
-`src/app/layout.tsx` (`RootLayout`) is a server component that loads the current user and renders either `LoggedOutLayout` or `LoggedInLayout`. `LoggedInLayout` is where global providers are wired up in this order: `SelfProvider` (current user context) → `SocketProvider` → `UserRoomConnect` / `CircleRoomConnect` (joins the user's socket rooms) → nav/chrome. It also mints the socket JWT (signed with `JWT_SECRET`, containing the full user object) passed to `SocketProvider`.
+`src/app/layout.tsx` (`RootLayout`) is a server component that loads the current user and renders either `LoggedOutLayout` or `LoggedInLayout`. `LoggedInLayout` is where global providers are wired up in this order: `SelfProvider` (current user context) → `SocketProvider` → `UserRoomConnect` / `CircleRoomConnect` (joins the user's socket rooms) → nav/chrome. It also mints the socket JWT (signed with `JWT_SECRET`, containing the user's public fields; never the email, since the realtime server broadcasts them) passed to `SocketProvider`.
 
 ### Real-time via the sibling socket server
 

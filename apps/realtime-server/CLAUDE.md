@@ -19,7 +19,7 @@ A Node.js/TypeScript Socket.IO server (`tim-chat-server`) for Tim's real-time fe
 
 ### Entry point and connection lifecycle
 
-`src/app.ts` creates a plain HTTP server (with a `/api/ping` health check) and attaches Socket.IO at path `/ws/`. `src/middleware.ts` runs on every connection: it verifies the JWT from `socket.handshake.auth.token` (minted by the chat app with `JWT_SECRET`), then sets `socket.data.user` to the decoded user plus an initial activity state (`getInitialActiveUserState()` in `src/lib/user-change-handler.ts`). Unauthenticated sockets are rejected before any handler runs. `socket.data.user`'s shape is `SocketUser` in `src/lib/socket.ts`.
+`src/app.ts` creates a plain HTTP server (with a `/api/ping` health check) and attaches Socket.IO at path `/ws/`. `src/middleware.ts` runs on every connection: it verifies the JWT from `socket.handshake.auth.token` (minted by the chat app with `JWT_SECRET`), then sets `socket.data.user` to the user's public fields from it (they're broadcast to other members, so nothing private) plus an initial activity state (`getInitialActiveUserState()` in `src/lib/user-change-handler.ts`). Unauthenticated sockets are rejected before any handler runs. `socket.data.user`'s shape is `SocketUser` in `src/lib/socket.ts`.
 
 `src/event-handlers/main.ts` is the hub. It re-exports `SocketEvent` from `@tim/socket-types` (add new wire events there, not here) and `registerEventHandlers(server)` wires up every handler module in `src/event-handlers/` on each connection, plus `any.ts` for logging all events. A `socket.use` guard re-checks `socket.data.user` on every event. Every handler takes `{ socket, server }: HandlerArgs`. A new handler module must be registered in `registerEventHandlers`.
 
