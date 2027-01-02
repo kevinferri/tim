@@ -6,7 +6,8 @@ import {
   type CircleRouteContext,
 } from "@/games/game-room/server";
 
-export type CircleInvite = { token: string; expiresAt: string };
+// The time left, not when it expires: the browser's clock may be wrong.
+export type CircleInvite = { token: string; expiresInMs: number };
 
 // Only the creator can see the link.
 export const GET = apiRoute(
@@ -19,9 +20,10 @@ export const GET = apiRoute(
     if (!circle) throw new ApiError(403);
 
     const { inviteToken, inviteExpiresAt } = circle;
+    const expiresInMs = (inviteExpiresAt?.getTime() ?? 0) - Date.now();
     const invite: CircleInvite | null =
-      inviteToken && inviteExpiresAt && inviteExpiresAt > new Date()
-        ? { token: inviteToken, expiresAt: inviteExpiresAt.toISOString() }
+      inviteToken && expiresInMs > 0
+        ? { token: inviteToken, expiresInMs }
         : null;
     return NextResponse.json({ invite });
   },

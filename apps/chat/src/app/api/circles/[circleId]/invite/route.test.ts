@@ -41,12 +41,11 @@ describe("GET /api/circles/[circleId]/invite", () => {
         where: { id: circle.id },
         data: { inviteToken: "token", inviteExpiresAt: expiresAt },
       });
-    const expiresAt = new Date(Date.now() + 60_000);
-    await setInvite(expiresAt);
-    expect(await getAs(owner.id)).toEqual({
-      status: 200,
-      body: { invite: { token: "token", expiresAt: expiresAt.toISOString() } },
-    });
+    await setInvite(new Date(Date.now() + 60_000));
+    const { invite } = (await getAs(owner.id)).body;
+    expect(invite.token).toBe("token");
+    expect(invite.expiresInMs).toBeGreaterThan(50_000);
+    expect(invite.expiresInMs).toBeLessThanOrEqual(60_000);
     for (const [id, expected] of [
       [member.id, 403],
       [outsider.id, 403],

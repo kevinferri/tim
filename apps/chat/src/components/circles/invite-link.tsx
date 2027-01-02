@@ -8,7 +8,6 @@ import type { CircleInvite } from "@/app/api/circles/[circleId]/invite/route";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { INVITE_LIFETIME_MINUTES } from "@/lib/constants";
 import { useNow } from "@/lib/hooks/use-now";
 import { cn } from "@/lib/utils";
 
@@ -36,20 +35,17 @@ export function InviteLink({ circleId, autoFocus }: Props) {
     isError: boolean;
   } | null>(null);
 
-  const { data, isFetching, isError } = useQuery({
+  const { data, dataUpdatedAt, isFetching, isError } = useQuery({
     queryKey: inviteQueryKey(circleId),
     queryFn: () => fetchInvite(circleId),
     refetchOnMount: "always",
   });
 
-  // useNow can lag by a minute, which would show a new link as lasting 61.
-  const minutesLeft =
-    data && now !== null
-      ? Math.min(
-          INVITE_LIFETIME_MINUTES,
-          Math.ceil((Date.parse(data.expiresAt) - now) / 60_000),
-        )
-      : 0;
+  // useNow can be up to a minute behind the response.
+  const elapsedMs = Math.max(0, (now ?? 0) - dataUpdatedAt);
+  const minutesLeft = data
+    ? Math.ceil((data.expiresInMs - elapsedMs) / 60_000)
+    : 0;
   const isActive = minutesLeft > 0;
   // Blank while refetching, so a link that was just cancelled can't be copied.
   const link =
