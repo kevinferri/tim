@@ -155,7 +155,7 @@ export function InviteLink({ circleId, autoFocus }: Props) {
                 disabled={!link}
                 onClick={handleCopy}
                 className={cn(
-                  "absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground",
+                  "absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
                   PRESS,
                 )}
               >
